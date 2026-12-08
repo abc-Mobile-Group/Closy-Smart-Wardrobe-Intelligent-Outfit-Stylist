@@ -10,13 +10,10 @@ Tài liệu dựa trên mã nguồn client, file CI và Wiki Assignment 2 của 
 - **Ưu tiên tính năng:** theo MoSCoW ở Wiki mục 8.1. Dấu “—” là Wiki chưa xếp.
 - **Ưu tiên test:** P1 chặn luồng chính hoặc mất dữ liệu, P2 chức năng quan trọng, P3 phụ.
 - **(đề xuất):** chỉ tiêu mình thêm, nhóm cần chốt lại.
-
 ## Danh sách tính năng
 
 | ID | Nhóm | Tính năng | Ưu tiên | Hiện trạng |
-| --- | --- | --- | --- | --- |
-
-
+| :--- | :--- | :--- | :--- | :--- |
 | **Ghi chú** | **Tài khoản** | **TẠM THỜI KHÓA ĐĂNG NHẬP — KHÔNG CẦN TÀI KHOẢN, 100% FREE** | — | *Tạm khóa* |
 | F01 | Tài khoản | Đăng ký bằng họ tên, email, mật khẩu từ 8 ký tự | Must | Đã có |
 | F02 | Tài khoản | Đăng nhập email và mật khẩu | Must | Đã có |
@@ -44,6 +41,8 @@ Tài liệu dựa trên mã nguồn client, file CI và Wiki Assignment 2 của 
 | F24 | Phản hồi | Thích, không thích, yêu thích bộ đồ | Could | Có nút, chưa lưu |
 | F25 | Onboarding | Kho mẫu Capsule Basics | Could | Chưa có |
 | F26 | Tài khoản | Quên mật khẩu, đăng nhập Apple | — | Chỉ có nút |
+
+## Yêu cầu kỹ thuật
 
 ## Yêu cầu kỹ thuật
 
