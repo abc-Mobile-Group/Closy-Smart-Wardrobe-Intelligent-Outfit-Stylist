@@ -15,11 +15,15 @@ Tài liệu dựa trên mã nguồn client, file CI và Wiki Assignment 2 của 
 
 | ID | Nhóm | Tính năng | Ưu tiên | Hiện trạng |
 | --- | --- | --- | --- | --- |
+
+---------------- TẠM THỜI KHÓA ĐĂNG NHẬP KHÔNG CẦN TÀI KHOẢN, 100% FREE ---------------------
 | F01 | Tài khoản | Đăng ký bằng họ tên, email, mật khẩu từ 8 ký tự | Must | Đã có |
 | F02 | Tài khoản | Đăng nhập email và mật khẩu | Must | Đã có |
 | F03 | Tài khoản | Đăng nhập Google (cần bản build, không chạy trên web và Expo Go) | Must | Đã có |
 | F04 | Tài khoản | Giữ phiên, báo hết hạn phiên, đăng xuất | Must | Đã có |
 | F05 | Tài khoản | Hồ sơ: đổi tên, xem email và số món | — | Đã có, “Phong cách” và “Đã xác thực” ghi cứng |
+---------------------------------------------------------------------------------------------
+
 | F06 | Onboarding | Chọn phong cách yêu thích | Could | Có màn hình, chưa lưu lựa chọn |
 | F07 | Tủ đồ | Thêm món bằng máy ảnh hoặc thư viện, giải thích quyền máy ảnh | Must | Đã có |
 | F08 | Tủ đồ | Tách nền, điền sẵn tên, loại, màu, độ lịch sự, dịp, từ chối ảnh không phải trang phục | Must | Đã có, phụ thuộc server |
