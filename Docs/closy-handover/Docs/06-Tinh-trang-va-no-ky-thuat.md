@@ -1,68 +1,77 @@
 # 06. Tình trạng dự án và nợ kỹ thuật
 
-> Cập nhật: 11/2026. Kiểm tra gần nhất: client `tsc` sạch + **21** test Jest (4 suite); server **31** test pytest. Con số sẽ đổi, hãy tự chạy lại.
+> Cập nhật: 12/2026. Chưa chạy lại bộ test sau khi gỡ tài khoản; hãy chạy `npx tsc --noEmit && npm test` (client) và `pytest -q` (server) rồi ghi số liệu mới vào đây.
 
 ## 1. Tình trạng theo module
 
 | Module | Trạng thái | Ghi chú |
 | :--- | :---: | :--- |
-| Đăng ký / đăng nhập email, giữ phiên, đăng xuất | ✅ | Có test server |
-| Đăng nhập Google | 🟡 | Có code; **chưa kiểm chứng trên máy thật**; cần development build |
+| Tài khoản / đăng nhập | ➖ | **Đã gỡ** (chế độ khách), xem `DECISIONS.md` mục 1 |
+| Hồ sơ cục bộ (tên hiển thị) | ✅ | Lưu trong SecureStore/localStorage |
 | Tủ đồ: thêm / xem / sửa / xóa món | ✅ | Xóa món xóa luôn file ảnh |
 | Tách nền, lấy màu, nhận diện loại đồ | ✅ | Cần model rembg; Ollama tùy chọn |
+| Banner khi tách nền lỗi (dùng ảnh gốc / thử lại) | 🟡 | Có code, **chưa kiểm chứng trên máy thật** |
 | Engine gợi ý + lý do | ✅ | Local-first, có test; trọng số chưa hiệu chỉnh bằng dữ liệu thật |
 | Khóa / Đổi món | ✅ | Có test |
-| Xác nhận mặc + Lịch sử | ✅ | Xem mục 2 (lỗi đếm lặp) |
-| Thời tiết (GPS + Open-Meteo) | 🟡 | Có; **fallback đang hiện "Hà Nội 26°" như thật** |
+| Xác nhận mặc + Lịch sử | 🟡 | Có chống bấm đúp ở màn hình; DB vẫn đếm lặp nếu gọi lại, xem mục 2 |
+| Thời tiết (GPS + Open-Meteo) | 🟡 | Có xin quyền theo ngữ cảnh, ẩn thẻ khi không có dữ liệu thật; chưa kiểm chứng trên máy thật |
+| Thông báo trạng thái (toast, empty, thiếu danh mục) | 🟡 | Có code, chưa kiểm chứng trên máy thật |
 | Thống kê, tủ còn thiếu gì (Phase 2) | ✅ | Có test, ngoài Figma |
 | Sự kiện quan trọng (Phase 2) | ✅ | Chưa có thông báo nhắc |
 | Màn Cài đặt & Minh bạch quyền riêng tư | ❌ | Chỉ có thiết kế Figma |
 | Kho mẫu Capsule Basics | ❌ | |
 | Lưu lựa chọn phong cách ở onboarding | ❌ | Giao diện có, không lưu |
 | Like / Dislike học gu | ❌ | Nút có, chỉ đổi màu, không lưu |
+| Sao lưu / đồng bộ tủ đồ | ❌ | Đổi máy là mất dữ liệu |
 | Thông báo nhắc sự kiện | ❌ | Chỉ có thiết kế: [Design-Notifications.md](Design-Notifications.md) |
 | Đo thời gian tách nền chính thức | ❌ | [Benchmark.md](Benchmark.md) còn trống |
 
 ## 2. Lỗi / thiếu sót đã biết (nợ kỹ thuật)
 
-Ưu tiên: **P1** sửa sớm, **P2** nên sửa, **P3** dọn dẹp.
+Ưu tiên: **P1** sửa sớm, **P2** nên sửa, **P3** dọn dẹp. Mục có dấu 🔎 là phát hiện khi đọc code, **chưa kiểm chứng bằng cách chạy**.
 
 | # | Ưu tiên | Vấn đề | Nơi | Hướng sửa |
 | :-: | :-: | :--- | :--- | :--- |
-| 1 | P1 | **Bấm "Xác nhận mặc" nhiều lần trong một ngày** cộng `wear_count` nhiều lần; Lịch sử chỉ hiện bộ mới nhất của ngày → thống kê sai | `HistoryService.confirmWear`, `history.tsx` | Mỗi ngày một bản ghi (hỏi "thay bộ hôm nay?") hoặc hiện tất cả bộ trong ngày |
-| 2 | P1 | Tách nền lỗi → **im lặng** dùng ảnh gốc, không thông báo (thiết kế R1: banner "Dùng ảnh gốc / Thử lại") | `add-item.tsx` | Hiện banner khi `result.isFallback` |
-| 3 | P1 | Không có GPS/mất mạng → hiện thời tiết mặc định "Hà Nội 26°" như thật (thiết kế O1: ẩn) | `WeatherService.ts`, `today.tsx` | Trả `null` khi fallback và ẩn thẻ thời tiết |
-| 4 | P2 | App xin quyền vị trí **ngay khi mở** màn Hôm nay, chưa có màn giải thích trước (thiết kế P3) | `WeatherService.getCurrentWeather` | Màn giải thích rồi mới xin quyền |
-| 5 | P2 | Lưu món xong chuyển thẳng về Tủ đồ, không có thông báo (thiết kế P4) | `add-item.tsx` | Toast "Đã thêm vào tủ đồ" |
-| 6 | P2 | Hết phiên (401) → tự đăng xuất, không thông báo (thiết kế R6) | `api/client.ts`, `authStore` | Hiện thông báo ở màn đăng nhập |
-| 7 | P2 | Tủ thiếu danh mục: chỉ có câu chung, chưa nêu rõ thiếu gì (thiết kế E3) | `today.tsx`, `suggest.tsx` | Dùng `analyzeGaps` trong `InsightService` |
-| 8 | P2 | `ProfileModal` còn dòng **cố định** "Phong cách chính: Tối giản" và "Local-first trên máy" | `ProfileModal.tsx` | Xóa dòng hoặc nối với dữ liệu thật |
-| 9 | P2 | Màn onboarding chọn phong cách nhưng **không lưu**; nút CTA chuyển sang **Hôm nay** (Flow trên Wiki vẽ là Tủ đồ) | `onboarding.tsx` | Chốt một cách, lưu vào bảng `settings` (cần migration mới) |
-| 10 | P2 | Màn vào mặc định `index.tsx` đi tới **Tủ đồ**, còn đăng nhập xong đi tới **Hôm nay** (không nhất quán) | `app/index.tsx`, `login.tsx` | Thống nhất một màn đích |
-| 11 | P2 | Nút "Quên mật khẩu?" ở màn đăng nhập **không làm gì** | `login.tsx` | Ẩn hoặc làm luồng đặt lại |
-| 12 | P2 | Nút 👍/👎 ở màn Phối đồ không lưu, không ảnh hưởng gợi ý | `suggest.tsx` | Nối vào engine, hoặc bỏ |
-| 13 | P2 | Chấm điểm phụ thuộc chuỗi trong tên món ("khoác", "thun"...) | `suggest.ts` | Thêm cột có cấu trúc (độ dày, tay áo...) bằng migration, đổi cả prompt AI |
-| 14 | P2 | Rate-limit đăng nhập nằm trong bộ nhớ, `JWT_SECRET` yếu vẫn chạy được | `server/main.py` | Rate-limit bền vững; kiểm tra độ dài `JWT_SECRET` lúc khởi động |
-| 15 | P3 | **Endpoint `/outfit/suggest` và hàm chấm điểm Python** không còn được client dùng; trùng logic với engine TS | `server/main.py` | Xóa (cùng `test_outfit_suggest.py`) để khỏi lệch ngưỡng |
-| 16 | P3 | **File rỗng / giữ chỗ**: `components/{CategoryFilter,ColorPicker,EmptyState,FormalityPicker,ItemCard,OutfitCard}.tsx`, `constants/contexts.ts`, `engine/colorHarmony.ts`, `repositories/{EventRepository,OutfitRepository}.ts`, `store/suggestStore.ts`, `types/outfit.ts`, `utils/color.ts`, `app/item/[id].tsx`, `app/(tabs)/add.tsx` | `client/` | Xóa hoặc triển khai |
-| 17 | P3 | Test cũ ở `client/src/engine/__tests__/` (`run-tests.js`, `swap.test.cjs`...) chạy bằng runner riêng, **chưa được kiểm tra sau khi `suggest.ts` được viết lại** | `client/src/engine/__tests__/` | Chạy thử; cái nào còn giá trị thì chuyển sang `client/__tests__/`, còn lại xóa |
-| 18 | P3 | Hai file compose: `docker-compose.yml` (gốc) và `server/docker-compose.yml` (cũ, lỗi thời) | repo | Xóa bản trong `server/` |
-| 19 | P3 | **NestJS ở gốc** (`src/`, `package.json`, `Dockerfile`...) là API bài tập, lẫn với app | gốc | Chuyển vào `demo-nestjs/` |
-| 20 | P3 | `skills/` là tài liệu công cụ, không thuộc app; `client/.env` có thể đang được git theo dõi | gốc, `client/.env` | `git rm -r skills/`; `git ls-files client/.env` rồi `git rm --cached client/.env` nếu có |
-| 21 | P3 | Thư mục **`Update by version/`** chưa rõ nội dung | gốc | Hỏi người tạo; không xóa mù quáng |
-| 22 | P3 | `@app.on_event("startup")` đã bị FastAPI đánh dấu deprecated | `server/main.py` | Chuyển sang lifespan |
-| 23 | P3 | CI chạy `test_image_process` cần tải model rembg → chậm hoặc lỗi mạng | `.github/workflows/ci.yml` | Cache thư mục model |
+| 1 | P1 | `confirmWear` cộng `wear_count` mỗi lần gọi trong một ngày; Lịch sử chỉ hiện bộ mới nhất của ngày → thống kê sai (màn hình đã chặn bấm đúp liên tiếp nhưng vẫn xác nhận lại được sau đó) | `HistoryService.confirmWear`, `history.tsx` | Mỗi ngày một bản ghi (hỏi "thay bộ hôm nay?") hoặc hiện tất cả bộ trong ngày |
+| 2 | P1 | 🔎 Màu **đen** trong palette lưu HSL tay (`S47 L11`) nhưng khi sửa món lại tính từ hex (`≈ S33 L17`) → đen thành "không trung tính" sau khi sửa, điểm màu lệch | `add-item.tsx`, `ItemDetailModal.tsx`, `ItemRepository.update` | Dùng một nguồn HSL duy nhất cho palette |
+| 3 | P1 | 🔎 Quần jeans (server map vào "Xanh đậm" H≈219, không trung tính) ghép với áo hồng/đỏ/ô liu cho khoảng cách H ≈ 137–142° → bị coi là "xung đột" (−2) và bị loại | `ColorHarmonyEngine.ts`, `color_extractor.py` | Coi navy/denim là trung tính hoặc thêm luật riêng |
+| 4 | P2 | 🔎 `wardrobeStore.loadItems` không so sánh `wear_count` khi quyết định có cập nhật store → thống kê có thể hiển thị cũ | `wardrobeStore.ts` | Thêm `wear_count` vào phép so sánh |
+| 5 | P2 | 🔎 Thẻ "Lâu rồi chưa mặc nhỉ?" hiện cho món vừa thêm (chưa mặc → `daysSince` trả `null` nên không bị chặn), lệch với ngưỡng 14 ngày của `InsightService` | `today.tsx` | Dùng `daysAgo(created_at)` cho món chưa mặc |
+| 6 | P2 | 🔎 `ImageService.compressAndResize` chỉ đặt `width: 800` (không phải cạnh dài) → ảnh dọc to, ảnh nhỏ bị phóng lên | `ImageService.ts` | Chọn theo cạnh dài hơn, không phóng lớn |
+| 7 | P2 | Màn onboarding chọn phong cách nhưng **không lưu** và **hiện không có đường vào** (trước đây chỉ vào từ đăng ký) | `onboarding.tsx`, `index.tsx` | Lưu cờ "đã xem onboarding"; lần đầu thì `Redirect` tới `/onboarding`; lưu phong cách vào bảng `settings` (cần migration mới) |
+| 8 | P2 | Không có sao lưu: đổi máy/gỡ app là mất tủ đồ; app chưa nói rõ điều này trừ dòng "Lưu trên thiết bị này" ở Hồ sơ | `ProfileModal.tsx` | Thêm xuất/nhập tệp sao lưu hoặc ít nhất cảnh báo khi xóa |
+| 9 | P2 | Server không có xác thực: ai biết link tunnel đều dùng được `/image/process` | `server/main.py` | Giữ link kín; nếu cần, thêm khóa chia sẻ qua header (lưu ý khóa nằm trong APK) |
+| 10 | P2 | Nút 👍/👎 ở màn Phối đồ không lưu, không ảnh hưởng gợi ý | `suggest.tsx` | Nối vào engine, hoặc bỏ |
+| 11 | P2 | Chấm điểm phụ thuộc chuỗi trong tên món ("khoác", "thun"...) | `suggest.ts` | Thêm cột có cấu trúc (độ dày, tay áo...) bằng migration, đổi cả prompt AI |
+| 12 | P2 | 🔎 `swap.ts` không loại áo khoác khỏi slot `Áo` như `suggest.ts` → "Đổi" có thể ra áo khoác; "Đổi tất cả" duyệt tích Descartes, tủ lớn có thể chậm | `swap.ts` | Dùng chung `isTop`; giới hạn số ứng viên mỗi slot |
+| 13 | P2 | 🔎 `resolve_clothing_color_preset` khớp chuỗi con: "bò" (quần bò) ra màu Nâu, "be" khớp nhầm trong "bermuda" | `server/main.py` | Khớp theo từ nguyên vẹn |
+| 14 | P3 | 🔎 `outfit-detail` nhận cả `itemsJson` qua tham số route (trên web có thể chứa data URL rất lớn) | màn hình gọi `/outfit-detail` | Chỉ truyền `itemIds` |
+| 15 | P3 | **File rỗng / giữ chỗ**: `components/{CategoryFilter,ColorPicker,EmptyState,FormalityPicker,ItemCard,OutfitCard}.tsx`, `constants/contexts.ts`, `engine/colorHarmony.ts`, `repositories/{EventRepository,OutfitRepository}.ts`, `store/suggestStore.ts`, `types/outfit.ts`, `utils/color.ts`, `app/item/[id].tsx`, `app/(tabs)/add.tsx` | `client/` | Xóa hoặc triển khai |
+| 16 | P3 | Test cũ ở `client/src/engine/__tests__/` chạy bằng runner riêng; `run-tests.js` tự chép lại engine nên không bắt được hồi quy; `ColorHarmonyEngine.test.ts` chỉ export dữ liệu | `client/src/engine/__tests__/` | Chuyển phần còn giá trị sang `client/__tests__/`, xóa phần còn lại |
+| 17 | P3 | Hai file compose: `docker-compose.yml` (gốc) và `server/docker-compose.yml` (cũ, lỗi thời) | repo | Xóa bản trong `server/` |
+| 18 | P3 | **NestJS ở gốc** (`src/`, `package.json`, `Dockerfile`...) là API bài tập, lẫn với app | gốc | Chuyển vào `demo-nestjs/` |
+| 19 | P3 | `skills/` là tài liệu công cụ, không thuộc app; `client/.env` và `server/.env` có thể đang được git theo dõi | gốc | `git rm -r skills/`; `git ls-files '*.env'` rồi `git rm --cached` nếu có |
+| 20 | P3 | Thư mục **`Update by version/`** chưa rõ nội dung | gốc | Hỏi người tạo; không xóa mù quáng |
+| 21 | P3 | `@app.on_event("startup")` đã bị FastAPI đánh dấu deprecated | `server/main.py` | Chuyển sang lifespan |
+| 22 | P3 | CI chạy `test_image_process` cần tải model rembg → chậm hoặc lỗi mạng | `.github/workflows/ci.yml` | Cache thư mục model |
+| 23 | P3 | Các test server về auth/`/me`/`/outfit/suggest` còn sót sau khi gỡ tài khoản | `server/tests/` | Xóa hoặc sửa, bỏ header `Authorization` |
+
+**Đã xử lý** (so với bản trước): banner tách nền lỗi, ẩn thẻ thời tiết khi không có dữ liệu thật, xin quyền camera/vị trí theo ngữ cảnh, toast sau khi lưu món, thông báo thiếu danh mục cụ thể, dòng cứng trong Hồ sơ, màn vào mặc định, nút "Quên mật khẩu", endpoint `/outfit/suggest`, rate-limit đăng nhập, kiểm tra `JWT_SECRET`, thông báo hết phiên. Hai nhóm sau cùng không còn nghĩa vì không còn tài khoản.
 
 ## 3. Việc dễ làm cho người mới (làm quen code)
 
-1. **#16**: xóa các file rỗng, chạy `npx tsc --noEmit` xem còn ổn không.
-2. **#11**: ẩn nút "Quên mật khẩu?".
-3. **#5**: thêm toast sau khi lưu món.
-4. **#2**: banner "Dùng ảnh gốc / Thử lại" khi tách nền lỗi.
-5. **#3**: ẩn thẻ thời tiết khi không có GPS.
+1. **#15**: xóa các file rỗng, chạy `npx tsc --noEmit` xem còn ổn không.
+2. **#23**: dọn test server còn sót.
+3. **#4**: thêm `wear_count` vào phép so sánh của `loadItems`.
+4. **#5**: sửa điều kiện thẻ "Lâu rồi chưa mặc nhỉ?".
+5. **#7**: cho onboarding một đường vào (lưu cờ "đã xem").
 6. **#1**: chống đếm lặp "Xác nhận mặc" và viết test cho `HistoryService`.
 
 ## 4. Checklist nghiệm thu trên máy thật
+
+**Khung app**
+- [ ] Mở app vào thẳng tab Hôm nay, không có màn đăng nhập
+- [ ] Đổi tên hiển thị, tắt mở app vẫn còn
 
 **Gợi ý (Sprint 3)**
 - [ ] Chọn bối cảnh → có 2–3 bộ trong < 3 giây, tắt mạng vẫn chạy
@@ -76,7 +85,12 @@
 - [ ] Thêm sự kiện, đóng mở app vẫn còn; "Lên đồ" cho bộ trang trọng nhất
 - [ ] Tủ thiếu giày/quần/đồ trang trọng thì có cảnh báo
 
+**Trạng thái lỗi**
+- [ ] Tắt server → thêm món → thấy banner, **Dùng ảnh gốc** vẫn lưu được
+- [ ] Từ chối vị trí → thẻ thời tiết ẩn, phối đồ vẫn chạy
+- [ ] Từ chối camera vĩnh viễn → có nút Mở Cài đặt và lối chọn từ thư viện
+
 Ngưỡng Thống kê (chỉnh ở đầu `InsightService.ts`): ít dùng khi ≥ 30 ngày chưa mặc, hoặc chưa mặc lần nào sau 14 ngày; đề xuất cho đi khi ≥ 120 ngày.
 
 ## 5. Hướng phát triển (Phase 2)
-Kho mẫu Capsule Basics · lưu phong cách và học gu từ Like/Dislike · màn Cài đặt (xóa dữ liệu, trạng thái quyền) · thông báo nhắc sự kiện (xem `Design-Notifications.md`) · đồng bộ/sao lưu tủ đồ nếu cần.
+Kho mẫu Capsule Basics · lưu phong cách và học gu từ Like/Dislike · màn Cài đặt (xóa dữ liệu, trạng thái quyền) · xuất/nhập sao lưu tủ đồ · thông báo nhắc sự kiện (xem `Design-Notifications.md`).
