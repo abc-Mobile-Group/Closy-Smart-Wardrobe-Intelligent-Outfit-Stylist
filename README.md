@@ -14,7 +14,7 @@ Tài liệu dựa trên mã nguồn client, file CI và Wiki Assignment 2 của 
 
 | ID | Nhóm | Tính năng | Ưu tiên | Hiện trạng |
 | :--- | :--- | :--- | :--- | :--- |
-| **Ghi chú** | **Tài khoản** | **TẠM THỜI KHÓA ĐĂNG NHẬP — KHÔNG CẦN TÀI KHOẢN, 100% FREE** | — | *Tạm khóa* |
+| **Ghi chú** | **Tài khoản** | **TẠM THỜI KHÓA ĐĂNG NHẬP — KHÔNG CẦN TÀI KHOẢN, 100% FREEM UC1->6 LỖI NHÉ** | — | *Tạm khóa* |
 | F01 | Tài khoản | Đăng ký bằng họ tên, email, mật khẩu từ 8 ký tự | Must | Đã có |
 | F02 | Tài khoản | Đăng nhập email và mật khẩu | Must | Đã có |
 | F03 | Tài khoản | Đăng nhập Google (cần bản build, không chạy trên web và Expo Go) | Must | Đã có |
