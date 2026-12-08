@@ -1,17 +1,15 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { ActivityIndicator, Platform, StyleSheet, View } from 'react-native';
-import { Stack, useRouter, useSegments } from 'expo-router';
+import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { setUnauthorizedHandler } from '../src/api/client';
 import { getDb } from '../src/db/database';
 import { useAuthStore } from '../src/store/authStore';
 import { colors } from '../src/constants/theme';
 import ProfileModal from '../src/components/ProfileModal';
 
 export default function RootLayout() {
-  const { status, isProfileOpen, closeProfile } = useAuthStore();
-  const segments = useSegments();
-  const router = useRouter();
+  const { isProfileOpen, closeProfile } = useAuthStore();
+  const [ready, setReady] = useState(false);
 
   // Khử viền đen focus mặc định của trình duyệt web
   useEffect(() => {
@@ -30,9 +28,8 @@ export default function RootLayout() {
     }
   }, []);
 
-  // Khởi động: mở DB (chạy migration) rồi đọc phiên đăng nhập đã lưu.
+  // Khởi động: mở DB (chạy migration) rồi đọc hồ sơ cục bộ.
   useEffect(() => {
-    setUnauthorizedHandler(() => useAuthStore.getState().expireSession());
     (async () => {
       try {
         await getDb();
@@ -40,23 +37,9 @@ export default function RootLayout() {
         console.warn('Không mở được DB', e);
       }
       await useAuthStore.getState().init();
+      setReady(true);
     })();
-    return () => setUnauthorizedHandler(null);
   }, []);
-
-  // Điều hướng theo trạng thái đăng nhập.
-  useEffect(() => {
-    if (status === 'loading') return;
-    const currentSegment = segments[0] as string | undefined;
-    const isPublicAuthPage = currentSegment === 'login' || currentSegment === 'register';
-
-    if (status === 'signedOut' && !isPublicAuthPage && currentSegment !== 'onboarding') {
-      router.replace('/login');
-    }
-    if (status === 'signedIn' && isPublicAuthPage) {
-      router.replace('/(tabs)/today');
-    }
-  }, [status, segments, router]);
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
@@ -98,7 +81,7 @@ export default function RootLayout() {
         />
       </Stack>
       <ProfileModal visible={isProfileOpen} onClose={closeProfile} />
-      {status === 'loading' && (
+      {!ready && (
         <View style={styles.splash}>
           <ActivityIndicator color={colors.primary} size="large" />
         </View>

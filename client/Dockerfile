@@ -11,9 +11,7 @@ ENV EXPO_NO_TELEMETRY=1
 
 # Biến môi trường build-time cho Expo Web (có thể truyền qua build args)
 ARG EXPO_PUBLIC_API_URL=http://localhost:8000
-ARG EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID=""
 ENV EXPO_PUBLIC_API_URL=$EXPO_PUBLIC_API_URL
-ENV EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID=$EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID
 
 # Copy dependency manifests
 COPY package.json package-lock.json ./
