@@ -25,10 +25,10 @@ Cả hai phải xanh (CI cũng chạy đúng các lệnh này khi push lên `mai
 4. Thử trên máy đã có dữ liệu cũ để chắc migration chạy tiếp được.
 
 ### Thêm endpoint server
-1. Thêm route trong `server/main.py`. Cần đăng nhập thì thêm `uid: int = Depends(current_user_id)`.
-2. Thêm test trong `server/tests/` (xem `test_api.py` để lấy mẫu đăng ký + lấy token).
+1. Thêm route trong `server/main.py`. Endpoint tốn tài nguyên (xử lý ảnh, gọi AI) thì thêm `_: None = Depends(rate_limit)`.
+2. Thêm test trong `server/tests/` (dùng `TestClient`, không cần đăng nhập).
 3. Khai báo hàm gọi trong `client/src/api/endpoints.ts`.
-4. Mọi endpoint (trừ `/health`, `/auth/*`) **phải** yêu cầu JWT.
+4. Server **không có xác thực**: đừng thêm endpoint nhận hoặc trả dữ liệu riêng tư; mọi dữ liệu người dùng ở lại trên máy.
 
 ### Đổi cách chấm điểm gợi ý
 1. Sửa `client/src/engine/suggest.ts` (hoặc `ColorHarmonyEngine.ts`, `swap.ts`).
@@ -53,7 +53,7 @@ Cả hai phải xanh (CI cũng chạy đúng các lệnh này khi push lên `mai
 - `*.db`, `.venv/`, `node_modules/`, `*.apk`, `*.aab`
 - Bất kỳ khóa, token, mật khẩu thật
 
-Nếu lỡ commit bí mật: coi như đã lộ, **đổi giá trị mới** (vd đổi `JWT_SECRET` thì mọi người dùng phải đăng nhập lại) chứ đừng chỉ xóa khỏi lịch sử.
+Nếu lỡ commit bí mật (khóa, token, mật khẩu thật, tệp `.env`): coi như đã lộ, **đổi giá trị mới** chứ đừng chỉ xóa khỏi lịch sử.
 
 ## 5. Đề xuất làm việc nhóm
 - Nhánh: `feature/<tên-ngắn>`, `fix/<tên-ngắn>`; không đẩy thẳng lên `main`.

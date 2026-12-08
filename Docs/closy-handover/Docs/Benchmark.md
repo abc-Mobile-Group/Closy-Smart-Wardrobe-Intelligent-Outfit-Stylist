@@ -9,6 +9,7 @@ Chuẩn bị khoảng 10 ảnh đồ thật (.jpg/.png) trong `sample_photos/` (
 ## Điều kiện đo
 - Ngày đo: …
 - Máy: … (CPU / RAM / có GPU không)
+- Model tách nền: `isnet-general-use` (ghi rõ nếu đổi `REMBG_MODEL`)
 - Ollama: bật / tắt (model `gemma4:e4b`)
 - Mạng: localhost / tunnel
 

@@ -1,5 +1,6 @@
 """Closy server: kiểm tra sống và xử lý ảnh trang phục (tách nền, màu sắc, nhận diện bằng AI).
 Không còn tài khoản: giới hạn tốc độ theo IP để tránh lạm dụng."""
+from scipy import ndimage
 import base64
 import io
 import json
@@ -31,7 +32,7 @@ ALLOWED_ORIGINS = [o.strip() for o in os.environ.get("ALLOWED_ORIGINS", "*").spl
 # Mô hình đa phương thức cục bộ (Ollama), không bắt buộc
 OLLAMA_HOST = os.environ.get("OLLAMA_HOST", "http://host.docker.internal:11434")
 OLLAMA_MODEL = os.environ.get("OLLAMA_MODEL", "gemma4:e4b")
-
+REMBG_MODEL = os.environ.get("REMBG_MODEL", "isnet-general-use")
 # Thư mục model rembg nội bộ nếu có
 _DEFAULT_MODELS_DIR = os.path.join(os.path.dirname(__file__), ".models")
 if os.path.exists(_DEFAULT_MODELS_DIR) and not os.environ.get("REMBG_HOME"):
@@ -39,16 +40,22 @@ if os.path.exists(_DEFAULT_MODELS_DIR) and not os.environ.get("REMBG_HOME"):
 
 _rembg_session = None
 
-
 def get_rembg_session():
     global _rembg_session
     if _rembg_session is None:
-        try:
-            _rembg_session = rembg.new_session("u2net")
-        except Exception:
-            _rembg_session = rembg.new_session()
+        _rembg_session = rembg.new_session(REMBG_MODEL)
     return _rembg_session
 
+def keep_main_blobs(img: Image.Image) -> Image.Image:
+    """Giữ mảng chính của món đồ, bỏ các mảnh vụn rời (giữ cả ống quần/tay áo tách rời nếu đủ lớn)."""
+    a = np.array(img.convert("RGBA"))
+    mask = a[:, :, 3] > 40
+    labels, n = ndimage.label(mask)
+    if n > 1:
+        sizes = np.array(ndimage.sum(mask, labels, range(1, n + 1)))
+        keep = np.where(sizes >= 0.1 * sizes.max())[0] + 1
+        a[:, :, 3] = np.where(np.isin(labels, keep), a[:, :, 3], 0)
+    return Image.fromarray(a)
 
 app = FastAPI(title="Closy API")
 
@@ -403,7 +410,10 @@ async def process_image(request: Request, _: None = Depends(rate_limit)):
     try:
         session = get_rembg_session()
         transparent_bytes = await run_in_threadpool(rembg.remove, raw_bytes, session=session)
-        transparent_image = Image.open(io.BytesIO(transparent_bytes))
+        transparent_image = keep_main_blobs(Image.open(io.BytesIO(transparent_bytes)))
+        buf = io.BytesIO()
+        transparent_image.save(buf, format="PNG")
+        transparent_bytes = buf.getvalue()
     except Exception as e:
         raise HTTPException(500, f"Lỗi trong quá trình tách nền AI: {str(e)}")
 

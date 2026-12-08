@@ -1,6 +1,6 @@
 # Mục lục tài liệu Closy
 
-> Cập nhật: 11/2026. Tài liệu này khớp với code ở nhánh `main`. Nếu bạn thấy chỗ lệch, **sửa tài liệu trong cùng Pull Request** với code.
+> Cập nhật: 12/2026. Tài liệu này khớp với code ở nhánh `main`. Nếu bạn thấy chỗ lệch, **sửa tài liệu trong cùng Pull Request** với code.
 
 ## Bạn muốn làm gì?
 
@@ -21,7 +21,7 @@
 ## Ngày đầu tiên (khoảng 1–2 giờ)
 
 - [ ] Clone repo, chạy server và web theo `README.md` ở gốc
-- [ ] Đăng ký tài khoản bằng email, thêm 3 món đồ (áo, quần, giày)
+- [ ] Mở app (không cần đăng nhập), thêm 3 món đồ (áo, quần, giày)
 - [ ] Vào màn Hôm nay: chọn bối cảnh, xem 3 bộ gợi ý kèm lý do
 - [ ] Mở một bộ → Khóa một món → Đổi → Xác nhận mặc → xem tab Lịch sử
 - [ ] Chạy `npx tsc --noEmit && npm test` (client) và `pytest -q` (server)
@@ -32,4 +32,4 @@
 1. Thư mục tên **`Docs/`** (chữ D hoa). Linux phân biệt hoa thường, link `docs/...` sẽ hỏng.
 2. Mỗi chủ đề **một nơi duy nhất**. Cách chạy ở file 02, kiến trúc ở file 03. Đừng chép lại sang file khác, hãy đặt link.
 3. Tài liệu hết đúng thì chuyển vào `Archive/` kèm cảnh báo, đừng để cạnh tài liệu đang dùng.
-4. Không ghi bí mật (JWT_SECRET, token, mật khẩu) vào tài liệu hay code.
+4. Không ghi bí mật (khóa, token, mật khẩu) vào tài liệu hay code.

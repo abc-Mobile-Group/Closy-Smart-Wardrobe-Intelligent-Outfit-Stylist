@@ -16,6 +16,10 @@ Tìm triệu chứng ở cột trái. Phần lớn là lỗi **môi trường**,
 | :--- | :--- | :--- |
 | `/image/process` trả 500, `Permission denied: '.../server/.models/models'` | Thư mục `server/.models` do Docker tạo, thuộc `root` | `sudo chown -R "$USER":"$USER" server/.models`, hoặc chạy với `REMBG_HOME="$HOME/.cache/rembg"` |
 | `/image/process` 500 trong Docker, model không tải được | Compose mount `.models` **chỉ đọc** (`:ro`) | Tải model về `server/.models/` trước bằng cách chạy server ngoài Docker một lần |
+| Đổi `REMBG_MODEL` mà vẫn 500 trong Docker | Model mới chưa có trong `server/.models/` (mount chỉ đọc) | Chạy server ngoài Docker một lần để tải model, rồi chạy lại Docker |
+| Báo không có model / lỗi tên model | `rembg` quá cũ hoặc sai `REMBG_MODEL` | `pip install -U rembg`; hoặc đặt `REMBG_MODEL=u2net` |
+| Tách nền mất một ống quần / tay áo | `keep_main_blobs` bỏ mảng nhỏ | Hạ ngưỡng `0.1` xuống `0.03` trong `server/main.py` |
+| `ModuleNotFoundError: scipy` | Chưa cài lại thư viện sau khi cập nhật | `pip install -r requirements.txt`, hoặc `docker compose up -d --build api` |
 | `onnxruntime` báo thiếu `libgomp.so` | Image build từ Dockerfile cũ | Dockerfile hiện tại đã cài `libgomp1`; chạy `docker compose up -d --build api` |
 | Nhận diện loại đồ luôn là kết quả "đoán hình học" | Không kết nối được Ollama, hoặc Ollama nạp model quá 20 giây | Chạy Ollama, `ollama pull gemma4:e4b`; trong Docker/Linux đặt `OLLAMA_HOST=0.0.0.0` cho Ollama; thử lại lần hai khi model đã nạp |
 | `429 Bạn thao tác quá nhanh` | Quá 20 yêu cầu `/image/process` trong 60 giây từ cùng một IP | Đợi 1 phút hoặc khởi động lại server. Qua tunnel mà mọi người dùng chung một IP thì hãy kiểm tra header `cf-connecting-ip` |

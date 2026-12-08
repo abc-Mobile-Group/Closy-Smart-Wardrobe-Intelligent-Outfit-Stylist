@@ -9,7 +9,7 @@
 | Tài khoản / đăng nhập | ➖ | **Đã gỡ** (chế độ khách), xem `DECISIONS.md` mục 1 |
 | Hồ sơ cục bộ (tên hiển thị) | ✅ | Lưu trong SecureStore/localStorage |
 | Tủ đồ: thêm / xem / sửa / xóa món | ✅ | Xóa món xóa luôn file ảnh |
-| Tách nền, lấy màu, nhận diện loại đồ | ✅ | Cần model rembg; Ollama tùy chọn |
+| Tách nền, lấy màu, nhận diện loại đồ | 🟡 | Đã đổi sang `isnet-general-use` + dọn mảnh vụn; **chưa đo chất lượng trên ảnh thật**. Cần model rembg; Ollama tùy chọn |
 | Banner khi tách nền lỗi (dùng ảnh gốc / thử lại) | 🟡 | Có code, **chưa kiểm chứng trên máy thật** |
 | Engine gợi ý + lý do | ✅ | Local-first, có test; trọng số chưa hiệu chỉnh bằng dữ liệu thật |
 | Khóa / Đổi món | ✅ | Có test |
@@ -55,6 +55,7 @@
 | 21 | P3 | `@app.on_event("startup")` đã bị FastAPI đánh dấu deprecated | `server/main.py` | Chuyển sang lifespan |
 | 22 | P3 | CI chạy `test_image_process` cần tải model rembg → chậm hoặc lỗi mạng | `.github/workflows/ci.yml` | Cache thư mục model |
 | 23 | P3 | Các test server về auth/`/me`/`/outfit/suggest` còn sót sau khi gỡ tài khoản | `server/tests/` | Xóa hoặc sửa, bỏ header `Authorization` |
+| 24 | P2 | Chất lượng tách nền chưa được đánh giá có hệ thống (chỉ thử vài ảnh); ảnh chụp trên người dính tóc/da và làm sai màu chủ đạo | `server/main.py` | Chụp bộ ảnh mẫu 15–20 món, so `u2net` / `isnet-general-use` / `birefnet-general-lite`; thêm gợi ý chụp trải phẳng trên `add-item.tsx`; thêm nút "Dùng ảnh gốc" cả khi tách thành công |
 
 **Đã xử lý** (so với bản trước): banner tách nền lỗi, ẩn thẻ thời tiết khi không có dữ liệu thật, xin quyền camera/vị trí theo ngữ cảnh, toast sau khi lưu món, thông báo thiếu danh mục cụ thể, dòng cứng trong Hồ sơ, màn vào mặc định, nút "Quên mật khẩu", endpoint `/outfit/suggest`, rate-limit đăng nhập, kiểm tra `JWT_SECRET`, thông báo hết phiên. Hai nhóm sau cùng không còn nghĩa vì không còn tài khoản.
 
@@ -85,10 +86,11 @@
 - [ ] Thêm sự kiện, đóng mở app vẫn còn; "Lên đồ" cho bộ trang trọng nhất
 - [ ] Tủ thiếu giày/quần/đồ trang trọng thì có cảnh báo
 
-**Trạng thái lỗi**
+**Trạng thái lỗi và tách nền**
 - [ ] Tắt server → thêm món → thấy banner, **Dùng ảnh gốc** vẫn lưu được
 - [ ] Từ chối vị trí → thẻ thời tiết ẩn, phối đồ vẫn chạy
 - [ ] Từ chối camera vĩnh viễn → có nút Mở Cài đặt và lối chọn từ thư viện
+- [ ] Thử tách nền áo, quần, giày: không mất ống quần/tay áo, không dính mảnh vụn
 
 Ngưỡng Thống kê (chỉnh ở đầu `InsightService.ts`): ít dùng khi ≥ 30 ngày chưa mặc, hoặc chưa mặc lần nào sau 14 ngày; đề xuất cho đi khi ≥ 120 ngày.
 

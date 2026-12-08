@@ -24,6 +24,7 @@ Tất cả đều **không bắt buộc**; server chạy được với giá tr�
 
 | Biến | Ý nghĩa | Mặc định |
 | :--- | :--- | :--- |
+| `REMBG_MODEL` | Model tách nền của rembg | `isnet-general-use` (đổi `u2net` để quay về bản cũ) |
 | `OLLAMA_HOST` | Địa chỉ Ollama | `http://host.docker.internal:11434`; server tự thử thêm `127.0.0.1` và `localhost` |
 | `OLLAMA_MODEL` | Tên model | `gemma4:e4b` |
 | `REMBG_HOME` | Thư mục lưu model tách nền | Xem mục 4 |
@@ -63,18 +64,18 @@ curl https://<link>/health
 ```
 Lưu ý khi dùng Docker:
 - Link `trycloudflare` **đổi mỗi lần tunnel khởi động lại** (kể cả khi laptop mất mạng rồi nối lại). Đổi link thì phải sửa `client/.env` và chạy lại Metro `-c`.
-- Compose đang **bind-mount** `server/main.py` và `server/color_extractor.py` vào container (tiện cho dev). Sửa code xong chạy `docker compose restart api`. Sửa **biến môi trường** thì phải `docker compose up -d --force-recreate api`. Bản giao khách nên bỏ các dòng mount này.
+- Compose đang **bind-mount** `server/main.py` và `server/color_extractor.py` vào container (tiện cho dev). Sửa code xong chạy `docker compose restart api`. Sửa **biến môi trường** thì phải `docker compose up -d --force-recreate api`. Đổi `requirements.txt` (vd thêm thư viện) thì phải chạy lại với `--build`; chỉ `restart` là không đủ. Bản giao khách nên bỏ các dòng mount này.
 - `docker compose` ở gốc là file đúng. `server/docker-compose.yml` là bản trùng cũ (đã lỗi thời, nên xóa).
 - Server không còn dùng cơ sở dữ liệu nên không có volume dữ liệu.
 
-## 4. Model tách nền (rembg) — chỗ hay lỗi nhất
+## 4. Model tách nền (rembg): chỗ hay lỗi nhất
 
-`/image/process` cần model `u2net` (~170 MB). Server tự tải **lần đầu** nên cần có mạng.
+`/image/process` dùng model đặt qua `REMBG_MODEL` (mặc định `isnet-general-use`, ~170 MB). Server tự tải **lần đầu** nên cần có mạng. Sau khi tách, server bỏ các mảnh vụn rời (`keep_main_blobs`, cần thư viện `scipy`).
 
 - `main.py` dùng thư mục `server/.models/` làm nơi lưu **nếu thư mục này đã tồn tại**; nếu chưa, `rembg` dùng thư mục mặc định trong home của bạn.
-- **Đừng để Docker tạo `server/.models`**: nó sẽ thuộc về `root` và server không ghi được → `/image/process` trả 500 với lỗi `Permission denied ... .models`.
-  - Sửa: `sudo chown -R "$USER":"$USER" server/.models`, hoặc chạy với `REMBG_HOME="$HOME/.cache/rembg"`.
-- Compose mount `./server/.models:/models:ro` (**chỉ đọc**) nên container **không tự tải được** model. Tải model về `server/.models/` trước bằng cách chạy server theo Cách A một lần.
+- **Docker mount `.models` chỉ đọc** (`:ro`) nên container **không tự tải được** model. Mỗi lần **đổi `REMBG_MODEL`**, hãy chạy server theo Cách A một lần (đợi dòng "Model AI rembg đã sẵn sàng", rồi Ctrl+C) để model về `server/.models/`, sau đó mới chạy Docker.
+- **Đừng để Docker tạo `server/.models`**: nó sẽ thuộc về `root` và server không ghi được → `/image/process` trả 500 với lỗi `Permission denied ... .models`. Sửa: `sudo chown -R "$USER":"$USER" server/.models`, hoặc chạy với `REMBG_HOME="$HOME/.cache/rembg"`.
+- Báo không có model: `pip install -U rembg`, hoặc đặt `REMBG_MODEL=u2net`.
 - Không commit thư mục `.models/` (đã nằm trong `.gitignore`).
 
 ## 5. Ollama (tùy chọn)
@@ -136,7 +137,7 @@ pytest -q
 ## 8. Kịch bản kiểm tra nhanh (smoke test, ~10 phút)
 
 1. Mở app: vào thẳng tab Hôm nay, không có màn đăng nhập. Chạm avatar, đổi tên hiển thị.
-2. Thêm 3 món: một áo, một quần, một đôi giày (chọn ảnh từ thư viện). Kiểm tra tên, màu, danh mục tự điền.
+2. Thêm 3 món: một áo, một quần, một đôi giày (chọn ảnh từ thư viện). Kiểm tra tên, màu, danh mục tự điền, và nền được tách sạch.
 3. Thử một ảnh không phải trang phục → phải có thông báo từ chối.
 4. Tab **Hôm nay**: đổi bối cảnh, xem bộ gợi ý và các dòng lý do.
 5. Chạm **Chi tiết bộ phối** → khóa một món → **Đổi tất cả món chưa khóa** → món khóa phải giữ nguyên.

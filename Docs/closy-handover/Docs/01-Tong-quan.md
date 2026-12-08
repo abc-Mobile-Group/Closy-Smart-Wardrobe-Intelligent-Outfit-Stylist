@@ -24,7 +24,7 @@ Mục tiêu trải nghiệm: thêm một món trong ≤ 4 chạm sau khi chọn 
 | Màn hình | File (trong `client/app/`) | Việc chính |
 | :--- | :--- | :--- |
 | Vào app | `index.tsx` | Chuyển thẳng tới tab Hôm nay |
-| Bắt đầu cùng Closy | `onboarding.tsx` | Giới thiệu, chọn phong cách (**chưa được lưu, hiện chưa có đường vào**, xem file 06 #9) |
+| Bắt đầu cùng Closy | `onboarding.tsx` | Giới thiệu, chọn phong cách (**chưa được lưu, hiện chưa có đường vào**, xem file 06 #7) |
 | Hôm nay của bạn | `(tabs)/today.tsx` | Thời tiết, chọn bối cảnh, gợi ý, nhắc món lâu chưa mặc, thẻ sự kiện |
 | Tủ đồ | `(tabs)/wardrobe.tsx` | Lưới món đồ, lọc, tìm kiếm, xem/sửa/xóa món |
 | Thêm món đồ | `add-item.tsx` | Chụp/chọn ảnh → tách nền AI → xác nhận thuộc tính → lưu |
@@ -60,7 +60,7 @@ Danh sách chi tiết và lý do: [06-Tinh-trang-va-no-ky-thuat.md](06-Tinh-tran
 | **Bộ đồ (outfit)** | `two_piece` = áo + quần/váy (+ giày), hoặc `one_piece` = đầm (+ giày) |
 | **Color Harmony** | Chấm điểm cặp màu theo HSL: trung tính, tương đồng, tương phản, xung đột |
 | **Lock / Swap** | Khóa món giữ nguyên / đổi các món còn lại |
-| **rembg** | Thư viện tách nền ảnh (model U2Net) chạy trên server |
+| **rembg** | Thư viện tách nền ảnh chạy trên server (model mặc định `isnet-general-use`, đổi được bằng `REMBG_MODEL`) |
 | **Ollama / Gemma** | Mô hình AI chạy trên máy host, nhận diện loại đồ; **không bắt buộc** |
 | **Tunnel (Cloudflare)** | Cho điện thoại gọi tới server ở laptop qua link HTTPS; link miễn phí **đổi mỗi lần chạy lại** |
 | **Development build** | APK có dev client để chạy `expo start --dev-client`. Nay không còn module native tùy chỉnh nên có thể thử Expo Go nếu SDK của dự án được hỗ trợ (chưa kiểm chứng) |
