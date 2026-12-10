@@ -21,11 +21,11 @@ Tài liệu dựa trên mã nguồn client, file CI và Wiki Assignment 2 của 
 | F04 | Tài khoản | Giữ phiên, báo hết hạn phiên, đăng xuất | Must | XXX |
 | F05 | Tài khoản | Hồ sơ: đổi tên, xem email và số món | — | XXX |
 | F06 | Onboarding | Chọn phong cách yêu thích | Could | XXX |
-| F07 | Tủ đồ | Thêm món bằng máy ảnh hoặc thư viện, giải thích quyền máy ảnh | Must |  |
-| F08 | Tủ đồ | Tách nền, điền sẵn tên, loại, màu, độ lịch sự, dịp, từ chối ảnh không phải trang phục | Must |  |
-| F09 | Tủ đồ | Tách nền lỗi: dùng ảnh gốc, thử lại, chọn ảnh khác | Must |  |
-| F10 | Tủ đồ | Lưới 3 cột, lọc 5 danh mục, tìm theo tên, màu, loại, dịp | Must |  |
-| F11 | Tủ đồ | Xem, sửa, xóa món | Must |  |
+| F07 | Tủ đồ | Thêm món bằng máy ảnh hoặc thư viện, giải thích quyền máy ảnh | Must | Thêm ảnh tô được rồi |
+| F08 | Tủ đồ | Tách nền, điền sẵn tên, loại, màu, độ lịch sự, dịp, từ chối ảnh không phải trang phục | Must | Khá ngu nhận diện màu sắc ở tách nền |
+| F09 | Tủ đồ | Tách nền lỗi: dùng ảnh gốc, thử lại, chọn ảnh khác | Must | ??? -> Nên có bước lấy ảnh gốc, khỏi tách nền |
+| F10 | Tủ đồ | Lưới 3 cột, lọc 5 danh mục, tìm theo tên, màu, loại, dịp | Must | chưa build tính năng lọc  |
+| F11 | Tủ đồ | Xem, sửa, xóa món | Must | ok  |
 | F12 | Gợi ý | Màn Hôm nay: chọn bối cảnh, tối đa 3 bộ kèm lý do | Must |  |
 | F13 | Gợi ý | Tab Phối đồ: bộ tốt nhất và bộ thay thế | Must |  |
 | F14 | Gợi ý | Chấm điểm trên máy theo màu, độ lịch sự, bối cảnh, thời tiết, đồ lâu chưa mặc | Must |  |
