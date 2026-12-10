@@ -15,32 +15,32 @@ Tài liệu dựa trên mã nguồn client, file CI và Wiki Assignment 2 của 
 | ID | Nhóm | Tính năng | Ưu tiên | Hiện trạng |
 | :--- | :--- | :--- | :--- | :--- |
 | **Ghi chú** | **Tài khoản** | **TẠM THỜI KHÓA ĐĂNG NHẬP — KHÔNG CẦN TÀI KHOẢN, 100% FREEM UC1->6 LỖI NHÉ** | — | *Tạm khóa* |
-| F01 | Tài khoản | Đăng ký bằng họ tên, email, mật khẩu từ 8 ký tự | Must | Đã có |
-| F02 | Tài khoản | Đăng nhập email và mật khẩu | Must | Đã có |
-| F03 | Tài khoản | Đăng nhập Google (cần bản build, không chạy trên web và Expo Go) | Must | Đã có |
-| F04 | Tài khoản | Giữ phiên, báo hết hạn phiên, đăng xuất | Must | Đã có |
-| F05 | Tài khoản | Hồ sơ: đổi tên, xem email và số món | — | Đã có, “Phong cách” và “Đã xác thực” ghi cứng |
-| F06 | Onboarding | Chọn phong cách yêu thích | Could | Có màn hình, chưa lưu lựa chọn |
-| F07 | Tủ đồ | Thêm món bằng máy ảnh hoặc thư viện, giải thích quyền máy ảnh | Must | Đã có |
-| F08 | Tủ đồ | Tách nền, điền sẵn tên, loại, màu, độ lịch sự, dịp, từ chối ảnh không phải trang phục | Must | Đã có, phụ thuộc server |
-| F09 | Tủ đồ | Tách nền lỗi: dùng ảnh gốc, thử lại, chọn ảnh khác | Must | Đã có |
-| F10 | Tủ đồ | Lưới 3 cột, lọc 5 danh mục, tìm theo tên, màu, loại, dịp | Must | Đã có |
-| F11 | Tủ đồ | Xem, sửa, xóa món | Must | Đã có |
-| F12 | Gợi ý | Màn Hôm nay: chọn bối cảnh, tối đa 3 bộ kèm lý do | Must | Đã có |
-| F13 | Gợi ý | Tab Phối đồ: bộ tốt nhất và bộ thay thế | Must | Đã có |
-| F14 | Gợi ý | Chấm điểm trên máy theo màu, độ lịch sự, bối cảnh, thời tiết, đồ lâu chưa mặc | Must | Đã có |
-| F15 | Gợi ý | Báo tủ đang thiếu danh mục nào và mở màn thêm món | Must | Đã có |
-| F16 | Điều chỉnh | Khóa món, đổi một món, đổi mọi món chưa khóa | Must | Đã có |
-| F17 | Lịch sử | Xác nhận mặc, cập nhật ngày mặc và số lần mặc | Must | Đã có |
-| F18 | Lịch sử | Lịch tháng, xem bộ đã mặc theo ngày | Must | Đã có |
-| F19 | Thời tiết | Thời tiết theo vị trí, ẩn khi không có dữ liệu | Should | Đã có |
-| F20 | Tận dụng đồ | Nhắc “Lâu rồi chưa mặc nhỉ?” | Could | Đã có |
-| F21 | Thống kê | Số lần mặc, đồ ít dùng, tủ còn thiếu gì, cho đi | Won't (MVP) | Có code thử nghiệm |
-| F22 | Sự kiện | Lưu sự kiện, lên đồ trang trọng, xóa | Won't (MVP) | Có code, chưa có thông báo nhắc |
-| F23 | Riêng tư | Cài đặt, giải thích dữ liệu, trạng thái quyền, xóa toàn bộ dữ liệu | Should | Chỉ thiết kế |
-| F24 | Phản hồi | Thích, không thích, yêu thích bộ đồ | Could | Có nút, chưa lưu |
-| F25 | Onboarding | Kho mẫu Capsule Basics | Could | Chưa có |
-| F26 | Tài khoản | Quên mật khẩu, đăng nhập Apple | — | Chỉ có nút |
+| F01 | Tài khoản | Đăng ký bằng họ tên, email, mật khẩu từ 8 ký tự | Must | XXX |
+| F02 | Tài khoản | Đăng nhập email và mật khẩu | Must | XXXX |
+| F03 | Tài khoản | Đăng nhập Google (cần bản build, không chạy trên web và Expo Go) | Must | XXX |
+| F04 | Tài khoản | Giữ phiên, báo hết hạn phiên, đăng xuất | Must | XXX |
+| F05 | Tài khoản | Hồ sơ: đổi tên, xem email và số món | — | XXX |
+| F06 | Onboarding | Chọn phong cách yêu thích | Could | XXX |
+| F07 | Tủ đồ | Thêm món bằng máy ảnh hoặc thư viện, giải thích quyền máy ảnh | Must | Thêm ảnh tô được rồi |
+| F08 | Tủ đồ | Tách nền, điền sẵn tên, loại, màu, độ lịch sự, dịp, từ chối ảnh không phải trang phục | Must | Khá ngu nhận diện màu sắc ở tách nền |
+| F09 | Tủ đồ | Tách nền lỗi: dùng ảnh gốc, thử lại, chọn ảnh khác | Must | ??? -> Nên có bước lấy ảnh gốc, khỏi tách nền |
+| F10 | Tủ đồ | Lưới 3 cột, lọc 5 danh mục, tìm theo tên, màu, loại, dịp | Must | chưa build tính năng lọc  |
+| F11 | Tủ đồ | Xem, sửa, xóa món | Must | ok  |
+| F12 | Gợi ý | Màn Hôm nay: chọn bối cảnh, tối đa 3 bộ kèm lý do | Must |  |
+| F13 | Gợi ý | Tab Phối đồ: bộ tốt nhất và bộ thay thế | Must |  |
+| F14 | Gợi ý | Chấm điểm trên máy theo màu, độ lịch sự, bối cảnh, thời tiết, đồ lâu chưa mặc | Must |  |
+| F15 | Gợi ý | Báo tủ đang thiếu danh mục nào và mở màn thêm món | Must |  |
+| F16 | Điều chỉnh | Khóa món, đổi một món, đổi mọi món chưa khóa | Must |  |
+| F17 | Lịch sử | Xác nhận mặc, cập nhật ngày mặc và số lần mặc | Must |  |
+| F18 | Lịch sử | Lịch tháng, xem bộ đã mặc theo ngày | Must |  |
+| F19 | Thời tiết | Thời tiết theo vị trí, ẩn khi không có dữ liệu | Should |  |
+| F20 | Tận dụng đồ | Nhắc “Lâu rồi chưa mặc nhỉ?” | Could |  |
+| F21 | Thống kê | Số lần mặc, đồ ít dùng, tủ còn thiếu gì, cho đi | Won't (MVP) |  |
+| F22 | Sự kiện | Lưu sự kiện, lên đồ trang trọng, xóa | Won't (MVP) |  |
+| F23 | Riêng tư | Cài đặt, giải thích dữ liệu, trạng thái quyền, xóa toàn bộ dữ liệu | Should |  |
+| F24 | Phản hồi | Thích, không thích, yêu thích bộ đồ | Could | |
+| F25 | Onboarding | Kho mẫu Capsule Basics | Could |  |
+| F26 | Tài khoản | Quên mật khẩu, đăng nhập Apple | — |  |
 
 ## Yêu cầu kỹ thuật
 
