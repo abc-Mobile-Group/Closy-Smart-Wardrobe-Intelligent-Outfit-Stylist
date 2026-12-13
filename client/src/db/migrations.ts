@@ -44,6 +44,9 @@ const MIGRATIONS: string[] = [
      created_at TEXT NOT NULL DEFAULT (datetime('now'))
    );
    CREATE INDEX idx_events_date ON planned_events(date);`,
+   // v5: nhiều màu / họa tiết
+   `ALTER TABLE items ADD COLUMN pattern TEXT NOT NULL DEFAULT 'solid';
+    ALTER TABLE items ADD COLUMN extra_colors TEXT NOT NULL DEFAULT '';`,
 ];
 
 export async function migrate(db: SQLiteDatabase): Promise<void> {

@@ -1,17 +1,14 @@
 /**
- * ColorHarmonyEngine: Bộ quy tắc toán học đo độ hòa hợp màu sắc (Color Harmony)
- * dựa trên không gian màu HSL theo chuẩn thời trang Closy (Local-First).
- * 
- * Tiêu chí nghiệm thu (Acceptance Criteria / Definition of Done):
- * 1. Xử lý độc lập tại client (Local-First).
- * 2. Vùng màu trung tính (Neutral): Saturation < 15 hoặc Lightness < 15 hoặc Lightness > 88 (trắng, đen, be, xám).
- * 3. Khoảng cách góc màu trên vòng tròn sắc độ H (0 - 360°):
- *    d = min(|H1 - H2|, 360 - |H1 - H2|).
- * 4. Quy tắc chấm điểm thời trang:
- *    - Cặp có ít nhất 1 màu trung tính: +3 điểm (an toàn, dễ phối).
- *    - Cặp màu tương đồng (Monochrome / Analogous: d < 35°): +3 điểm.
- *    - Cặp màu tương phản bổ sung (Complementary: 150° <= d <= 210°): +2 điểm.
- *    - Cặp màu xung đột chói gắt: -2 điểm.
+ * ColorHarmonyEngine: bộ quy tắc đo độ hòa hợp màu sắc trên không gian HSL (Local-First).
+ *
+ * Quy tắc:
+ * 1. Màu trung tính: S < 15, L < 15, L > 88, hoặc TÔNG ĐẤT (be, vàng bò, nâu: H 15-50, S <= 45, L 20-88).
+ * 2. Khoảng cách góc màu: d = min(|H1 - H2|, 360 - |H1 - H2|).
+ * 3. Điểm: có màu trung tính +3 · tương đồng (d < 35°) +3 · tương phản (150° <= d <= 210°) +2 · còn lại -2.
+ * 4. Món nhiều màu / họa tiết (evaluateSets):
+ *    - Màu nền trung tính của họa tiết không tính nếu món còn màu sắc khác.
+ *    - Lấy cặp màu hợp nhất giữa hai món (chỉ cần một màu của họa tiết ăn với món kia).
+ *    - Cả hai món đều nhiều màu: tối đa 0 điểm ("dễ rối mắt").
  */
 
 export interface HSLColor {
@@ -22,7 +19,7 @@ export interface HSLColor {
   hex?: string;
 }
 
-export type HarmonyType = 'neutral' | 'analogous' | 'complementary' | 'clash';
+export type HarmonyType = 'neutral' | 'analogous' | 'complementary' | 'clash' | 'busy';
 
 export interface HarmonyScoreResult {
   score: number;
@@ -36,32 +33,26 @@ export interface HarmonyScoreResult {
 }
 
 export class ColorHarmonyEngine {
-  /**
-   * Kiểm tra màu có thuộc vùng màu trung tính (Neutral) hay không:
-   * Saturation < 15 hoặc Lightness < 15 (đen) hoặc Lightness > 88 (trắng, kem, be)
-   */
-  static isNeutral(color: HSLColor): boolean {
-    return color.s < 15 || color.l < 15 || color.l > 88;
+  /** Tông đất: be, vàng bò, nâu, kaki. Trong thời trang chúng hợp gần như mọi màu như màu trung tính. */
+  static isEarthTone(color: HSLColor): boolean {
+    return color.h >= 15 && color.h <= 50 && color.s <= 45 && color.l >= 20 && color.l <= 88;
   }
 
-  /**
-   * Tính khoảng cách góc ngắn nhất trên vòng tròn sắc độ Hue (0 - 360°):
-   * d = min(|H1 - H2|, 360 - |H1 - H2|)
-   */
+  static isNeutral(color: HSLColor): boolean {
+    return color.s < 15 || color.l < 15 || color.l > 88 || this.isEarthTone(color);
+  }
+
   static getHueDistance(h1: number, h2: number): number {
     const diff = Math.abs(h1 - h2) % 360;
     return Math.min(diff, 360 - diff);
   }
 
-  /**
-   * Chấm điểm và phân loại độ hòa hợp giữa 2 màu sắc (Áo & Quần / Chân váy / Phụ kiện)
-   */
+  /** Chấm điểm hai màu đơn. */
   static evaluateHarmony(color1: HSLColor, color2: HSLColor): HarmonyScoreResult {
     const isNeutral1 = this.isNeutral(color1);
     const isNeutral2 = this.isNeutral(color2);
     const hueDistance = this.getHueDistance(color1.h, color2.h);
 
-    // 1. Cặp có ít nhất 1 màu trung tính: +3 điểm (an toàn, dễ phối)
     if (isNeutral1 || isNeutral2) {
       return {
         score: 3,
@@ -75,7 +66,6 @@ export class ColorHarmonyEngine {
       };
     }
 
-    // 2. Cặp màu tương đồng (Monochrome / Analogous: d < 35°): +3 điểm
     if (hueDistance < 35) {
       return {
         score: 3,
@@ -89,7 +79,6 @@ export class ColorHarmonyEngine {
       };
     }
 
-    // 3. Cặp màu tương phản bổ sung (Complementary: 150° <= d <= 210°): +2 điểm
     if (hueDistance >= 150 && hueDistance <= 210) {
       return {
         score: 2,
@@ -103,7 +92,6 @@ export class ColorHarmonyEngine {
       };
     }
 
-    // 4. Cặp màu xung đột chói gắt: -2 điểm
     return {
       score: -2,
       harmonyType: 'clash',
@@ -116,9 +104,42 @@ export class ColorHarmonyEngine {
     };
   }
 
+  /** Màu "có tiếng nói" của một món: bỏ màu nền trung tính khi món còn màu sắc khác. */
+  static effectiveColors(colors: HSLColor[]): HSLColor[] {
+    if (colors.length <= 1) return colors;
+    const chromatic = colors.filter((c) => !this.isNeutral(c));
+    return chromatic.length > 0 ? chromatic : colors;
+  }
+
   /**
-   * Chuyển đổi mã HEX sang HSL
+   * Chấm điểm hai món, mỗi món có một hoặc nhiều màu (màu chính đứng đầu).
+   * Với món một màu, kết quả y hệt evaluateHarmony.
    */
+  static evaluateSets(a: HSLColor[], b: HSLColor[], bothBusy = false): HarmonyScoreResult {
+    if (a.length === 0 || b.length === 0) {
+      throw new Error('evaluateSets: mỗi món cần ít nhất một màu');
+    }
+    let best: HarmonyScoreResult | null = null;
+    for (const x of this.effectiveColors(a)) {
+      for (const y of this.effectiveColors(b)) {
+        const r = this.evaluateHarmony(x, y);
+        if (!best || r.score > best.score) best = r;
+      }
+    }
+    const result = best as HarmonyScoreResult;
+    if (bothBusy && result.score > 0) {
+      return {
+        ...result,
+        score: 0,
+        harmonyType: 'busy',
+        title: 'Hai món nhiều màu, dễ rối mắt',
+        badgeText: '0 Nhiều họa tiết',
+        description: 'Nên phối món nhiều màu hoặc họa tiết với một món trơn để bộ đồ không bị rối.',
+      };
+    }
+    return result;
+  }
+
   static hexToHsl(hex: string): HSLColor {
     let cleanHex = hex.replace('#', '');
     if (cleanHex.length === 3) {
@@ -160,4 +181,3 @@ export class ColorHarmonyEngine {
     };
   }
 }
-

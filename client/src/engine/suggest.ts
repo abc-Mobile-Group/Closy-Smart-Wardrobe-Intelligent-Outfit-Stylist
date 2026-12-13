@@ -1,7 +1,8 @@
 import type { WeatherData } from '../services/WeatherService';
 import type { WardrobeItem } from '../types/item';
+import { isBusy, itemColors } from '../utils/color';
 import { daysAgo } from '../utils/eventDate';
-import { ColorHarmonyEngine, HSLColor } from './ColorHarmonyEngine';
+import { ColorHarmonyEngine } from './ColorHarmonyEngine';
 
 export const EVENT_CONTEXT = 'Sự kiện quan trọng';
 /** Món chưa mặc từ ngần này ngày thì được cộng điểm tái sử dụng (chỉ khi bộ đã đạt). */
@@ -31,7 +32,7 @@ export interface LocalSuggestedOutfit {
   score: number;
 }
 
-/** Mức trang trọng mong muốn theo bối cảnh (backlog mục 6). */
+/** Mức trang trọng mong muốn theo bối cảnh (thang 1-5). */
 export function targetFormality(context: string): number {
   const c = (context || '').toLowerCase();
   if (c.includes('sự kiện')) return 5;
@@ -120,8 +121,6 @@ export function mapWardrobeItemToDisplay(dbItem: WardrobeItem): DisplayItem {
   };
 }
 
-const colorOf = (it: WardrobeItem): HSLColor => ({ h: it.color_h ?? 0, s: it.color_s ?? 0, l: it.color_l ?? 100 });
-
 export const isDress = (it: WardrobeItem) =>
   it.category === 'Đầm' || (it.category === 'Váy' && /đầm|dress/i.test(it.name || ''));
 export const isTop = (it: WardrobeItem) => it.category === 'Áo' && !/khoác/i.test(it.name || '');
@@ -171,7 +170,7 @@ export function generateOutfitSuggestions(
     let best: WardrobeItem | null = null;
     let bestScore = -Infinity;
     for (const s of shoes) {
-      const sc = ColorHarmonyEngine.evaluateHarmony(colorOf(main), colorOf(s)).score * 10 + calculateItemContextScore(s, contextName);
+      const sc = ColorHarmonyEngine.evaluateSets(itemColors(main), itemColors(s)).score * 10 + calculateItemContextScore(s, contextName);
       if (sc > bestScore) { best = s; bestScore = sc; }
     }
     return best;
@@ -212,7 +211,7 @@ export function generateOutfitSuggestions(
     const dTop = mapWardrobeItemToDisplay(top);
     for (const bot of bottoms) {
       const dBot = mapWardrobeItemToDisplay(bot);
-      const harmony = ColorHarmonyEngine.evaluateHarmony(colorOf(top), colorOf(bot));
+      const harmony = ColorHarmonyEngine.evaluateSets(itemColors(top), itemColors(bot), isBusy(top) && isBusy(bot));
 
       if (!shoeByBottom.has(bot.id)) shoeByBottom.set(bot.id, pickShoe(bot));
       const shoe = shoeByBottom.get(bot.id) ?? null;

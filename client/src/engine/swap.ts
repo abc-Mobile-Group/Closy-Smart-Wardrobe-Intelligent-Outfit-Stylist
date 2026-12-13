@@ -1,4 +1,5 @@
 import { WardrobeItem } from '../types/item';
+import { isBusy, itemColors } from '../utils/color';
 import { ColorHarmonyEngine } from './ColorHarmonyEngine';
 import { calculateItemContextScore, DisplayItem, mapWardrobeItemToDisplay } from './suggest';
 
@@ -15,12 +16,16 @@ export function outfitHarmony(items: DisplayItem[], wardrobe: WardrobeItem[]) {
   const top = items.find((item) => slot(item) === 'Áo');
   const bottom = items.find((item) => slot(item) === 'bottom');
   if (!top || !bottom) return null;
-  const color = (item: DisplayItem) => {
-    const raw = wardrobe.find((entry) => String(entry.id) === String(item.id));
-    return raw ? { h: raw.color_h, s: raw.color_s, l: raw.color_l }
-      : ColorHarmonyEngine.hexToHsl(item.colorHex || '#FFFFFF');
+  const rawOf = (item: DisplayItem) => wardrobe.find((entry) => String(entry.id) === String(item.id));
+  const colorsOf = (item: DisplayItem) => {
+    const raw = rawOf(item);
+    return raw ? itemColors(raw) : [ColorHarmonyEngine.hexToHsl(item.colorHex || '#FFFFFF')];
   };
-  return ColorHarmonyEngine.evaluateHarmony(color(top), color(bottom));
+  const busyOf = (item: DisplayItem) => {
+    const raw = rawOf(item);
+    return raw ? isBusy(raw) : false;
+  };
+  return ColorHarmonyEngine.evaluateSets(colorsOf(top), colorsOf(bottom), busyOf(top) && busyOf(bottom));
 }
 
 /** Keep locked slots intact; cycle through unseen alternatives before repeating. */

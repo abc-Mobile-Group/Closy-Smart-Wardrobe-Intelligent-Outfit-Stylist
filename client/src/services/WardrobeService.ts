@@ -1,6 +1,6 @@
 import { FileRepository } from '../repositories/FileRepository';
 import { ItemRepository } from '../repositories/ItemRepository';
-import { CreateItemDTO, WardrobeItem } from '../types/item';
+import { CreateItemDTO, UpdateItemData, WardrobeItem } from '../types/item';
 
 export class WardrobeService {
   /**
@@ -36,17 +36,7 @@ export class WardrobeService {
   /**
    * Cập nhật thông tin món đồ
    */
-  static async updateItem(
-    id: number,
-    data: {
-      name?: string;
-      category?: string;
-      color_name?: string;
-      color_hex?: string;
-      formality?: number;
-      contexts?: string[];
-    },
-  ): Promise<WardrobeItem | null> {
+  static async updateItem(id: number, data: UpdateItemData): Promise<WardrobeItem | null> {
     return ItemRepository.update(id, data);
   }
 

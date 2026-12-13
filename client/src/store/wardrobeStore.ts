@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { WardrobeService } from '../services/WardrobeService';
-import { CreateItemDTO, WardrobeItem } from '../types/item';
+import { CreateItemDTO, UpdateItemData, WardrobeItem } from '../types/item';
 
 interface WardrobeState {
   items: WardrobeItem[];
@@ -8,17 +8,7 @@ interface WardrobeState {
   error: string | null;
   loadItems: () => Promise<void>;
   addItem: (dto: CreateItemDTO) => Promise<WardrobeItem>;
-  updateItem: (
-    id: number,
-    data: {
-      name?: string;
-      category?: string;
-      color_name?: string;
-      color_hex?: string;
-      formality?: number;
-      contexts?: string[];
-    },
-  ) => Promise<WardrobeItem | null>;
+  updateItem: (id: number, data: UpdateItemData) => Promise<WardrobeItem | null>;
   deleteItem: (id: number) => Promise<void>;
 }
 

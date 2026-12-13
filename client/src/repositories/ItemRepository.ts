@@ -1,7 +1,7 @@
 import { getDb } from '../db/database';
 import { ColorHarmonyEngine } from '../engine/ColorHarmonyEngine';
-import { CreateItemDTO, WardrobeItem } from '../types/item';
 import { FileRepository } from './FileRepository';
+import { CreateItemDTO, UpdateItemData, WardrobeItem } from '../types/item';
 
 const withUri = (r: WardrobeItem): WardrobeItem => ({
   ...r,
@@ -15,19 +15,15 @@ export class ItemRepository {
 
     const result = await db.runAsync(
       `INSERT INTO items (
-        name, category, image_path, color_h, color_s, color_l, color_hex, color_name, formality, contexts, created_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))`,
+        name, category, image_path, color_h, color_s, color_l, color_hex, color_name,
+        pattern, extra_colors, formality, contexts, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))`,
       [
-        dto.name,
-        dto.category,
-        dto.image_path,
-        dto.color_h,
-        dto.color_s,
-        dto.color_l,
-        dto.color_hex || null,
-        dto.color_name || null,
-        dto.formality,
-        contextsStr,
+        dto.name, dto.category, dto.image_path,
+        dto.color_h, dto.color_s, dto.color_l,
+        dto.color_hex || null, dto.color_name || null,
+        dto.pattern ?? 'solid', (dto.extra_colors ?? []).join(','),
+        dto.formality, contextsStr,
       ],
     );
 
@@ -68,17 +64,7 @@ export class ItemRepository {
     await db.runAsync('DELETE FROM items WHERE id = ?', [id]);
   }
 
-  static async update(
-    id: number,
-    data: {
-      name?: string;
-      category?: string;
-      color_name?: string;
-      color_hex?: string;
-      formality?: number;
-      contexts?: string[];
-    },
-  ): Promise<WardrobeItem | null> {
+  static async update(id: number, data: UpdateItemData): Promise<WardrobeItem | null> {
     const db = await getDb();
     const current = await this.getById(id);
     if (!current) return null;
@@ -89,19 +75,19 @@ export class ItemRepository {
     const color_hex = (data.color_hex !== undefined ? data.color_hex : current.color_hex) ?? null;
     const formality = (data.formality !== undefined ? data.formality : current.formality) ?? 3;
     const contexts = (data.contexts !== undefined ? data.contexts.join(',') : current.contexts) ?? '';
+    const pattern = data.pattern !== undefined ? data.pattern : current.pattern ?? 'solid';
+    const extra_colors = data.extra_colors !== undefined ? data.extra_colors.join(',') : current.extra_colors ?? '';
 
-    // Đổi màu thì phải cập nhật cả HSL, vì engine gợi ý chấm điểm bằng HSL
     let { color_h, color_s, color_l } = current;
     if (data.color_hex && data.color_hex.toLowerCase() !== (current.color_hex || '').toLowerCase()) {
       const hsl = ColorHarmonyEngine.hexToHsl(data.color_hex);
-      color_h = hsl.h;
-      color_s = hsl.s;
-      color_l = hsl.l;
+      color_h = hsl.h; color_s = hsl.s; color_l = hsl.l;
     }
 
     await db.runAsync(
-      `UPDATE items SET name = ?, category = ?, color_name = ?, color_hex = ?, color_h = ?, color_s = ?, color_l = ?, formality = ?, contexts = ? WHERE id = ?`,
-      [name, category, color_name, color_hex, color_h, color_s, color_l, formality, contexts, id],
+      `UPDATE items SET name = ?, category = ?, color_name = ?, color_hex = ?, color_h = ?, color_s = ?, color_l = ?,
+        pattern = ?, extra_colors = ?, formality = ?, contexts = ? WHERE id = ?`,
+      [name, category, color_name, color_hex, color_h, color_s, color_l, pattern, extra_colors, formality, contexts, id],
     );
     return this.getById(id);
   }
