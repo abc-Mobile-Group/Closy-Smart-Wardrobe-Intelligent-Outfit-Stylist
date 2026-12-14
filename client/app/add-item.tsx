@@ -16,11 +16,15 @@ import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors, radius, spacing } from '../src/constants/theme';
+import { COLOR_PALETTE, MAX_EXTRA_COLORS, PATTERNS, PaletteColor } from '../src/constants/colors';
+import { clampFormality } from '../src/constants/formality';
 import { ImageService, ProcessImageResult } from '../src/services/ImageService';
-import { Category, Formality } from '../src/types/item';
+import { Category, Formality, Pattern } from '../src/types/item';
 import { useWardrobeStore } from '../src/store/wardrobeStore';
 import InlineBanner from '../src/components/InlineBanner';
 import PermissionPrompt from '../src/components/PermissionPrompt';
+import FormalityPicker from '../src/components/FormalityPicker';
+import ColorPicker from '../src/components/ColorPicker';
 
 // 5 danh mục chuẩn
 const CATEGORIES: { id: Category; label: string; icon: any }[] = [
@@ -31,52 +35,8 @@ const CATEGORIES: { id: Category; label: string; icon: any }[] = [
   { id: 'Giày', label: 'Giày', icon: 'footsteps-outline' },
 ];
 
-// Độ lịch sự: 1, 3, 5
-const FORMALITY_LEVELS: { value: Formality; label: string; desc: string }[] = [
-  { value: 1, label: '1 · Thoải mái', desc: 'Casual, mặc ở nhà / dạo phố' },
-  { value: 3, label: '3 · Lịch sự vừa', desc: 'Smart Casual, đi học / công sở' },
-  { value: 5, label: '5 · Trang trọng', desc: 'Formal, tiệc / gặp đối tác' },
-];
-
 // Bối cảnh
 const CONTEXT_OPTIONS = ['Đi học', 'Đi làm', 'Đi chơi', 'Hẹn hò'] as const;
-
-// Bảng màu chuẩn của Closy
-const COLOR_PALETTE = [
-  { id: 'white', name: 'Trắng', hex: '#FFFFFF', border: '#E2E8F0', h: 0, s: 0, l: 100 },
-  { id: 'cream', name: 'Kem', hex: '#F5F2EB', border: '#E2E8F0', h: 42, s: 35, l: 94 },
-  { id: 'dusty-pink', name: 'Hồng phấn', hex: '#D29B9B', h: 0, s: 38, l: 72 },
-  { id: 'navy', name: 'Xanh đậm', hex: '#243A63', h: 219, s: 47, l: 26 },
-  { id: 'olive', name: 'Ô liu', hex: '#636F4E', h: 82, s: 17, l: 37 },
-  { id: 'black', name: 'Đen', hex: '#1E293B', h: 222, s: 47, l: 11 },
-  { id: 'gray', name: 'Xám', hex: '#808080', h: 0, s: 0, l: 50 },
-  { id: 'brown', name: 'Nâu', hex: '#795548', h: 16, s: 25, l: 38 },
-  { id: 'blue', name: 'Xanh dương', hex: '#2196F3', h: 207, s: 90, l: 54 },
-  { id: 'red', name: 'Đỏ', hex: '#E53935', h: 1, s: 79, l: 56 },
-  { id: 'yellow', name: 'Vàng', hex: '#FDD835', h: 48, s: 98, l: 59 },
-];
-
-type PaletteColor = (typeof COLOR_PALETTE)[number];
-
-// Từ khóa trong tên món do AI đặt để đoán màu của riêng món đồ (tránh bị tóc/nền làm sai màu)
-const COLOR_NAME_KEYWORDS: Record<string, string[]> = {
-  olive: ['ô liu', 'o liu', 'rêu', 'olive'],
-  'dusty-pink': ['hồng', 'pink', 'pastel'],
-  cream: ['kem', 'be', 'beige'],
-  navy: ['xanh đậm', 'navy', 'denim'],
-  blue: ['xanh dương', 'xanh biển', 'da trời'],
-  black: ['đen'],
-  white: ['trắng'],
-  brown: ['nâu'],
-  gray: ['xám', 'ghi'],
-  red: ['đỏ'],
-  yellow: ['vàng'],
-};
-
-const matchColorByName = (name: string): PaletteColor | undefined => {
-  const lower = name.toLowerCase();
-  return COLOR_PALETTE.find((c) => COLOR_NAME_KEYWORDS[c.id]?.some((kw) => lower.includes(kw)));
-};
 
 /** Đổi từ đầu tên (vd "Áo xanh" → "Quần xanh") nếu tên bắt đầu bằng một danh mục. Trả null nếu không khớp. */
 const swapNamePrefix = (name: string, newCat: Category, fromCats: string[]): string | null => {
@@ -123,6 +83,8 @@ export default function AddItemScreen() {
   const [formality, setFormality] = useState<Formality>(3);
   const [selectedContexts, setSelectedContexts] = useState<string[]>(['Đi học', 'Đi làm']);
   const [selectedColorId, setSelectedColorId] = useState('white');
+  const [pattern, setPattern] = useState<Pattern>('solid');
+  const [extraColorIds, setExtraColorIds] = useState<string[]>([]);
 
   const [isSaving, setIsSaving] = useState(false);
   const [showCameraPrompt, setShowCameraPrompt] = useState(false);
@@ -151,9 +113,10 @@ export default function AddItemScreen() {
     setItemName(swapped ?? fallback);
   };
 
-  /** Đổi màu và đồng bộ tên gợi ý (người dùng quyết định 100%) */
+  /** Đổi màu chính và đồng bộ tên gợi ý */
   const handleColorChange = (newColor: PaletteColor) => {
     setSelectedColorId(newColor.id);
+    setExtraColorIds((prev) => prev.filter((id) => id !== newColor.id));
     const fallback = `${category} ${newColor.name.toLowerCase()}`;
     if (!itemName.trim()) {
       setItemName(fallback);
@@ -162,13 +125,32 @@ export default function AddItemScreen() {
     setItemName(swapColorWord(itemName, newColor.name, activeColor.name) ?? fallback);
   };
 
-  /** Điền màu AI nhận diện vào bảng màu; tên món do AI đặt được ưu tiên hơn pixel */
+  const handlePatternChange = (p: Pattern) => {
+    setPattern(p);
+    if (p === 'solid') setExtraColorIds([]);
+  };
+
+  const toggleExtraColor = (c: PaletteColor) =>
+    setExtraColorIds((prev) =>
+      prev.includes(c.id)
+        ? prev.filter((id) => id !== c.id)
+        : c.id === selectedColorId || prev.length >= MAX_EXTRA_COLORS
+          ? prev
+          : [...prev, c.id],
+    );
+
+  /** Điền màu chính, màu phụ và họa tiết do server nhận diện */
   const applyDetectedColor = (result: ProcessImageResult) => {
-    if (!result.color) return;
-    const byId = COLOR_PALETTE.find((c) => c.id === result.color?.closest_palette_id);
-    const byName = result.name ? matchColorByName(result.name) : undefined;
-    const match = byName ?? byId;
-    if (match) setSelectedColorId(match.id);
+    const main = COLOR_PALETTE.find((c) => c.id === result.color?.closest_palette_id);
+    if (main) setSelectedColorId(main.id);
+    const extras = (result.extraColors ?? [])
+      .map((e) => e.closest_palette_id)
+      .filter((id) => id !== main?.id && COLOR_PALETTE.some((c) => c.id === id))
+      .slice(0, MAX_EXTRA_COLORS);
+    setExtraColorIds(extras);
+    setPattern(
+      PATTERNS.find((p) => p.id === result.pattern)?.id ?? (extras.length ? 'print' : 'solid'),
+    );
   };
 
   /** Điền loại, tên, độ lịch sự, dịp mặc do AI gợi ý */
@@ -188,7 +170,7 @@ export default function AddItemScreen() {
       setItemName(`${cat} ${colorName.toLowerCase()}`);
     }
 
-    if (result.formality) setFormality(result.formality);
+    if (result.formality) setFormality(clampFormality(result.formality));
     if (result.contexts && result.contexts.length > 0) setSelectedContexts(result.contexts);
   };
 
@@ -339,6 +321,10 @@ export default function AddItemScreen() {
         color_l: activeColor.l,
         color_hex: activeColor.hex,
         color_name: activeColor.name,
+        pattern,
+        extra_colors: extraColorIds
+          .map((id) => COLOR_PALETTE.find((c) => c.id === id)?.hex)
+          .filter(Boolean) as string[],
         formality,
         contexts: selectedContexts.length > 0 ? selectedContexts : ['Mọi dịp'],
       });
@@ -538,31 +524,13 @@ export default function AddItemScreen() {
           </View>
         </View>
 
-        {/* BƯỚC 3: Độ lịch sự */}
+        {/* BƯỚC 3: Độ lịch sự (5 mức) */}
         <View style={styles.section}>
           <View style={styles.labelRow}>
             <Text style={styles.sectionTitle}>3. Độ lịch sự (Formality)</Text>
             <Text style={styles.highlightVal}>Mức {formality}</Text>
           </View>
-          <View style={styles.formalityRow}>
-            {FORMALITY_LEVELS.map((lvl) => {
-              const active = formality === lvl.value;
-              return (
-                <Pressable
-                  key={lvl.value}
-                  style={[styles.formalityBtn, active && styles.formalityBtnActive]}
-                  onPress={() => setFormality(lvl.value)}
-                >
-                  <Text style={[styles.formalityTitle, active && styles.formalityTitleActive]}>
-                    {lvl.label}
-                  </Text>
-                  <Text style={[styles.formalityDesc, active && styles.formalityDescActive]}>
-                    {lvl.desc}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
+          <FormalityPicker value={formality} onChange={setFormality} />
         </View>
 
         {/* BƯỚC 4: Bối cảnh */}
@@ -591,41 +559,16 @@ export default function AddItemScreen() {
           </View>
         </View>
 
-        {/* Màu sắc */}
+        {/* Màu sắc: màu chính, họa tiết, màu phụ */}
         <View style={styles.section}>
-          <View style={styles.labelRow}>
-            <Text style={styles.label}>Màu sắc</Text>
-            <Text style={styles.highlightVal}>{activeColor.name}</Text>
-          </View>
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.paletteScroll}
-          >
-            {COLOR_PALETTE.map((c) => {
-              const active = selectedColorId === c.id;
-              return (
-                <Pressable
-                  key={c.id}
-                  style={[
-                    styles.colorDot,
-                    { backgroundColor: c.hex },
-                    c.border ? { borderWidth: 1, borderColor: c.border } : null,
-                    active && styles.colorDotActive,
-                  ]}
-                  onPress={() => handleColorChange(c)}
-                >
-                  {active && (
-                    <Ionicons
-                      name="checkmark"
-                      size={15}
-                      color={c.id === 'white' || c.id === 'cream' ? colors.primary : '#FFFFFF'}
-                    />
-                  )}
-                </Pressable>
-              );
-            })}
-          </ScrollView>
+          <ColorPicker
+            selectedId={selectedColorId}
+            onSelect={handleColorChange}
+            pattern={pattern}
+            onPatternChange={handlePatternChange}
+            extraIds={extraColorIds}
+            onToggleExtra={toggleExtraColor}
+          />
         </View>
 
         {/* Cam kết lưu an toàn */}
@@ -697,7 +640,6 @@ const styles = StyleSheet.create({
   section: { gap: spacing.xs + 2 },
   sectionTitle: { fontSize: 13, fontWeight: '700', color: colors.text },
   labelRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  label: { fontSize: 13, fontWeight: '600', color: colors.text },
   highlightVal: { fontSize: 12, fontWeight: '700', color: colors.primary },
 
   // Chọn ảnh
@@ -832,25 +774,6 @@ const styles = StyleSheet.create({
   categoryBtnText: { fontSize: 12, fontWeight: '600', color: colors.textMuted },
   categoryBtnTextActive: { color: colors.onPrimary, fontWeight: '700' },
 
-  // Độ lịch sự
-  formalityRow: { flexDirection: 'row', gap: spacing.xs },
-  formalityBtn: {
-    flex: 1,
-    backgroundColor: colors.surfaceSubtle,
-    borderRadius: radius.md,
-    paddingVertical: 10,
-    paddingHorizontal: 6,
-    alignItems: 'center',
-    borderWidth: 1.5,
-    borderColor: colors.border,
-    gap: 2,
-  },
-  formalityBtnActive: { backgroundColor: '#F0F9FB', borderColor: colors.primary },
-  formalityTitle: { fontSize: 11, fontWeight: '700', color: colors.textMuted },
-  formalityTitleActive: { color: colors.primary },
-  formalityDesc: { fontSize: 9, color: colors.textLight, textAlign: 'center' },
-  formalityDescActive: { color: colors.primaryDark },
-
   // Bối cảnh
   contextsRow: { flexDirection: 'row', gap: spacing.xs, flexWrap: 'wrap' },
   contextChip: {
@@ -867,18 +790,6 @@ const styles = StyleSheet.create({
   contextChipActive: { backgroundColor: colors.primary, borderColor: colors.primary },
   contextChipText: { fontSize: 12, fontWeight: '600', color: colors.chipInactiveText },
   contextChipTextActive: { color: colors.chipActiveText },
-
-  // Bảng màu
-  paletteScroll: { flexDirection: 'row', gap: spacing.sm, paddingVertical: spacing.xs },
-  colorDot: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    alignItems: 'center',
-    justifyContent: 'center',
-    elevation: 1,
-  },
-  colorDotActive: { borderWidth: 2.5, borderColor: colors.primary },
 
   // Thông báo lưu
   infoAlert: {
