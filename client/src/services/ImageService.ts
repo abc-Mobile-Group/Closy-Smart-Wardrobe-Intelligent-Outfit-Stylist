@@ -1,7 +1,65 @@
-import { Platform } from 'react-native';
+import { Image, Platform } from 'react-native';
 import * as ImageManipulator from 'expo-image-manipulator';
 import { imageApi, ProcessImageResponse, ProcessedColor } from '../api/endpoints';
 import type { Pattern } from '../types/item';
+
+/**
+ * Tính thao tác resize theo cạnh dài nhất, không phóng to ảnh nhỏ hơn maxDimension.
+ */
+export function computeResizeAction(
+  width: number,
+  height: number,
+  maxDimension: number = 800,
+): ImageManipulator.Action[] {
+  if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) {
+    return [{ resize: { width: maxDimension } }];
+  }
+  if (Math.max(width, height) <= maxDimension) {
+    return [];
+  }
+  if (width >= height) {
+    return [{ resize: { width: maxDimension } }];
+  }
+  return [{ resize: { height: maxDimension } }];
+}
+
+function getImageSize(uri: string, timeoutMs = 3000): Promise<{ width: number; height: number } | null> {
+  return new Promise((resolve) => {
+    let settled = false;
+    const timer = setTimeout(() => {
+      if (!settled) {
+        settled = true;
+        resolve(null);
+      }
+    }, timeoutMs);
+
+    try {
+      Image.getSize(
+        uri,
+        (width, height) => {
+          if (!settled) {
+            settled = true;
+            clearTimeout(timer);
+            resolve({ width, height });
+          }
+        },
+        () => {
+          if (!settled) {
+            settled = true;
+            clearTimeout(timer);
+            resolve(null);
+          }
+        },
+      );
+    } catch {
+      if (!settled) {
+        settled = true;
+        clearTimeout(timer);
+        resolve(null);
+      }
+    }
+  });
+}
 
 export type ProcessImageResult = {
   success: boolean;
@@ -29,9 +87,13 @@ export class ImageService {
    */
   static async compressAndResize(uri: string, maxDimension: number = 800): Promise<{ uri: string; base64?: string }> {
     try {
+      const size = await getImageSize(uri);
+      const actions = size
+        ? computeResizeAction(size.width, size.height, maxDimension)
+        : [{ resize: { width: maxDimension } }];
       const manipResult = await ImageManipulator.manipulateAsync(
         uri,
-        [{ resize: { width: maxDimension } }],
+        actions,
         {
           compress: 0.8,
           format: ImageManipulator.SaveFormat.JPEG,
