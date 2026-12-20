@@ -1,12 +1,15 @@
 import { Platform } from 'react-native';
 import * as ImageManipulator from 'expo-image-manipulator';
 import { imageApi, ProcessImageResponse, ProcessedColor } from '../api/endpoints';
+import type { Pattern } from '../types/item';
 
 export type ProcessImageResult = {
   success: boolean;
   uri: string; // Base64 transparent PNG URI hoặc fallback local URI
   isTransparent: boolean;
   color?: ProcessedColor;
+  extraColors?: ProcessedColor[];
+  pattern?: Pattern;
   palette?: ProcessImageResponse['palette'];
   processTimeSec?: number;
   errorMessage?: string;
@@ -113,6 +116,8 @@ export class ImageService {
           uri: res.image_base64,
           isTransparent: true,
           color: res.color,
+          extraColors: res.extra_colors,
+          pattern: res.pattern,
           palette: res.palette,
           processTimeSec: res.process_time_sec,
           category: res.category,

@@ -1,67 +1,80 @@
 import base64
 import io
-import os
-import tempfile
-import time
-from PIL import Image
-import jwt
-import pytest
+
 from fastapi.testclient import TestClient
+from PIL import Image
 
-os.environ["JWT_SECRET"] = os.environ.get("JWT_SECRET", "test-secret-key-closy-backend-image")
-os.environ["DB_PATH"] = os.environ.get("DB_PATH", os.path.join(tempfile.mkdtemp(), "test.db"))
-
-import main  # noqa: E402
+import main
 
 client = TestClient(main.app)
 
 
-def get_auth_token():
-    payload = {"uid": 1, "exp": int(time.time()) + 3600}
-    return jwt.encode(payload, main.JWT_SECRET, algorithm="HS256")
+def _make_png_bytes(
+    size: tuple[int, int] = (240, 240),
+    fg_color: tuple[int, int, int, int] = (36, 58, 99, 255),
+    transparent_bg: bool = True,
+) -> bytes:
+    bg = (0, 0, 0, 0) if transparent_bg else (255, 255, 255, 255)
+    img = Image.new("RGBA", size, bg)
+    x0, x1 = size[0] // 4, size[0] * 3 // 4
+    y0, y1 = size[1] // 6, size[1] * 5 // 6
+    for y in range(y0, y1):
+        for x in range(x0, x1):
+            img.putpixel((x, y), fg_color)
+    buf = io.BytesIO()
+    img.save(buf, format="PNG")
+    return buf.getvalue()
 
 
-def test_process_image_requires_auth():
-    res = client.post("/image/process", json={"image_base64": "test"})
-    assert res.status_code == 401
+def _mock_rembg(monkeypatch, output_bytes: bytes | None = None) -> None:
+    png_out = output_bytes if output_bytes is not None else _make_png_bytes()
+    monkeypatch.setattr(main, "get_rembg_session", lambda: object())
+    monkeypatch.setattr(main.rembg, "remove", lambda *_a, **_k: png_out)
 
 
-def test_process_image_invalid_auth():
-    headers = {"Authorization": "Bearer invalid_token_123"}
-    res = client.post("/image/process", headers=headers, json={"image_base64": "test"})
-    assert res.status_code == 401
+def test_process_image_rejects_invalid_json():
+    res = client.post(
+        "/image/process",
+        content="{not-valid-json",
+        headers={"Content-Type": "application/json"},
+    )
+    assert res.status_code == 400
+
+
+def test_process_image_rejects_missing_base64():
+    res = client.post("/image/process", json={})
+    assert res.status_code == 400
+
+
+def test_process_image_rejects_invalid_base64():
+    res = client.post("/image/process", json={"image_base64": "!!!not-base64!!!"})
+    assert res.status_code == 400
+
+
+def test_process_image_rejects_missing_multipart_file():
+    res = client.post("/image/process", files={"wrong_field": ("a.png", b"123", "image/png")})
+    assert res.status_code == 400
 
 
 def test_process_image_rejects_empty_file():
-    token = get_auth_token()
-    headers = {"Authorization": f"Bearer {token}"}
-    files = {"file": ("empty.png", b"", "image/png")}
-    res = client.post("/image/process", headers=headers, files=files)
+    res = client.post("/image/process", files={"file": ("empty.png", b"", "image/png")})
     assert res.status_code == 400
 
 
 def test_process_image_rejects_oversized_file():
-    token = get_auth_token()
-    headers = {"Authorization": f"Bearer {token}"}
     large_payload = b"0" * (20 * 1024 * 1024 + 10)
-    files = {"file": ("large.png", large_payload, "image/png")}
-    res = client.post("/image/process", headers=headers, files=files)
+    res = client.post("/image/process", files={"file": ("large.png", large_payload, "image/png")})
     assert res.status_code == 400
 
 
 def test_process_image_rejects_non_image():
-    token = get_auth_token()
-    headers = {"Authorization": f"Bearer {token}"}
-    files = {"file": ("test.txt", b"Hello world non image", "text/plain")}
-    res = client.post("/image/process", headers=headers, files=files)
+    res = client.post("/image/process", files={"file": ("test.txt", b"Hello world non image", "text/plain")})
     assert res.status_code == 400
 
 
 def test_process_image_rejects_non_clothing(monkeypatch):
-    token = get_auth_token()
-    headers = {"Authorization": f"Bearer {token}"}
-
-    # Mock Ollama trả về vật thể không phải trang phục
+    png_bytes = _make_png_bytes(transparent_bg=False)
+    _mock_rembg(monkeypatch, _make_png_bytes(transparent_bg=True))
     monkeypatch.setattr(
         main,
         "classify_clothing_with_ollama",
@@ -71,30 +84,39 @@ def test_process_image_rejects_non_clothing(monkeypatch):
         },
     )
 
-    img = Image.new("RGB", (300, 300), color=(255, 255, 255))
-    for x in range(100, 200):
-        for y in range(100, 200):
-            img.putpixel((x, y), (36, 58, 99))
-    buf = io.BytesIO()
-    img.save(buf, format="PNG")
-    b64_data = base64.b64encode(buf.getvalue()).decode("utf-8")
-
-    res = client.post(
-        "/image/process",
-        headers=headers,
-        json={"image_base64": b64_data},
-    )
+    b64_data = base64.b64encode(png_bytes).decode("ascii")
+    res = client.post("/image/process", json={"image_base64": b64_data})
     assert res.status_code == 200
     data = res.json()
+    assert data["success"] is False
     assert data["is_clothing"] is False
-    assert "rejection_reason" in data or "message" in data
+    assert data["rejection_reason"]
 
 
-def test_process_image_success_end_to_end(monkeypatch):
-    token = get_auth_token()
-    headers = {"Authorization": f"Bearer {token}"}
+def test_process_image_fallback_heuristic_when_ollama_unavailable(monkeypatch):
+    input_bytes = _make_png_bytes(transparent_bg=False)
+    _mock_rembg(monkeypatch, _make_png_bytes(transparent_bg=True))
+    monkeypatch.setattr(main, "classify_clothing_with_ollama", lambda *_a, **_k: None)
 
-    # Mock Ollama để deterministic chạy độc lập trong CI
+    b64_data = base64.b64encode(input_bytes).decode("ascii")
+    res = client.post("/image/process", json={"image_base64": f"data:image/png;base64,{b64_data}"})
+    assert res.status_code == 200
+    data = res.json()
+    assert data["success"] is True
+    assert data["is_clothing"] is True
+    assert data["category"] in ["Áo", "Quần", "Váy", "Đầm", "Giày"]
+    assert data["image_base64"].startswith("data:image/png;base64,")
+    assert "palette" in data
+    assert data["color"]["hex"].startswith("#")
+
+    decoded = base64.b64decode(data["image_base64"].split(",", 1)[1])
+    out_img = Image.open(io.BytesIO(decoded))
+    assert out_img.mode == "RGBA"
+
+
+def test_process_image_success_json_base64(monkeypatch):
+    input_bytes = _make_png_bytes(transparent_bg=False)
+    _mock_rembg(monkeypatch, _make_png_bytes(transparent_bg=True))
     monkeypatch.setattr(
         main,
         "classify_clothing_with_ollama",
@@ -108,39 +130,44 @@ def test_process_image_success_end_to_end(monkeypatch):
         },
     )
 
-    # Tạo ảnh áo màu xanh navy (RGB: 36, 58, 99) trên nền trắng
-    img = Image.new("RGB", (300, 300), color=(255, 255, 255))
-    for x in range(75, 225):
-        for y in range(75, 225):
-            img.putpixel((x, y), (36, 58, 99))
-    buf = io.BytesIO()
-    img.save(buf, format="PNG")
-    b64_data = base64.b64encode(buf.getvalue()).decode("utf-8")
-
-    t0 = time.time()
-    res = client.post(
-        "/image/process",
-        headers=headers,
-        json={"image_base64": b64_data},
-    )
-    elapsed = time.time() - t0
-
+    b64_data = base64.b64encode(input_bytes).decode("ascii")
+    res = client.post("/image/process", json={"image_base64": b64_data})
     assert res.status_code == 200
     data = res.json()
     assert data["success"] is True
-    assert data["is_clothing"] is True
-    assert data["category"] in ["Áo", "Quần", "Váy", "Đầm", "Giày"]
+    assert data["category"] == "Áo"
+    assert data["name"] == "Áo thun xanh navy"
+    assert data["color"]["closest_palette_id"] == "navy"
+    assert "pattern" in data
+    assert isinstance(data["extra_colors"], list)
     assert data["format"] == "png"
-    assert data["image_base64"].startswith("data:image/png;base64,")
 
-    # Xác thực ảnh trả về
-    raw_b64 = data["image_base64"].split(",", 1)[1]
-    decoded_bytes = base64.b64decode(raw_b64)
-    out_img = Image.open(io.BytesIO(decoded_bytes))
-    assert out_img.mode == "RGBA"
 
-    # Xác thực màu sắc
-    color = data["color"]
-    assert "hex" in color and color["hex"].startswith("#")
-    assert "name" in color
-    assert "closest_palette_id" in color
+def test_process_image_success_multipart(monkeypatch):
+    input_bytes = _make_png_bytes(transparent_bg=False)
+    _mock_rembg(monkeypatch, _make_png_bytes(transparent_bg=True))
+    monkeypatch.setattr(
+        main,
+        "classify_clothing_with_ollama",
+        lambda *_a, **_k: {
+            "is_clothing": True,
+            "category": "Quần",
+            "name": "Quần jeans xanh đậm",
+            "color_name": "Xanh đậm",
+            "formality": 3,
+            "contexts": ["Đi học", "Đi làm"],
+        },
+    )
+
+    res = client.post("/image/process", files={"file": ("pants.png", input_bytes, "image/png")})
+    assert res.status_code == 200
+    data = res.json()
+    assert data["success"] is True
+    assert data["category"] == "Quần"
+    assert data["color"]["hex"].startswith("#")
+
+
+def test_classify_ollama_disabled_returns_none(monkeypatch):
+    monkeypatch.setattr(main, "OLLAMA_ENABLED", False)
+    result = main.classify_clothing_with_ollama(_make_png_bytes(transparent_bg=False), "Đen", None)
+    assert result is None

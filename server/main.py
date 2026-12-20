@@ -1,5 +1,6 @@
 """Closy server: kiểm tra sống và xử lý ảnh trang phục (tách nền, màu sắc, nhận diện bằng AI).
 Không còn tài khoản: giới hạn tốc độ theo IP để tránh lạm dụng."""
+from contextlib import asynccontextmanager
 from scipy import ndimage
 import base64
 import io
@@ -21,17 +22,19 @@ load_dotenv(os.path.join(os.path.dirname(__file__), ".env"))
 load_dotenv()
 
 try:
-    from color_extractor import extract_colors_from_rgba
+    from color_extractor import PRESET_BY_ID, build_pattern_and_extras, extract_colors_from_rgba
 except ImportError:
-    from server.color_extractor import extract_colors_from_rgba
+    from server.color_extractor import PRESET_BY_ID, build_pattern_and_extras, extract_colors_from_rgba
 
 Image.MAX_IMAGE_PIXELS = 40_000_000  # chặn decompression bomb
 MAX_IMAGE_SIZE = 20 * 1024 * 1024  # 20MB
 ALLOWED_ORIGINS = [o.strip() for o in os.environ.get("ALLOWED_ORIGINS", "*").split(",") if o.strip()]
 
 # Mô hình đa phương thức cục bộ (Ollama), không bắt buộc
+OLLAMA_ENABLED = os.environ.get("OLLAMA_ENABLED", "true").strip().lower() not in {"0", "false", "no", "off"}
 OLLAMA_HOST = os.environ.get("OLLAMA_HOST", "http://host.docker.internal:11434")
 OLLAMA_MODEL = os.environ.get("OLLAMA_MODEL", "gemma4:e4b")
+OLLAMA_TIMEOUT = float(os.environ.get("OLLAMA_TIMEOUT", "10"))
 REMBG_MODEL = os.environ.get("REMBG_MODEL", "isnet-general-use")
 # Thư mục model rembg nội bộ nếu có
 _DEFAULT_MODELS_DIR = os.path.join(os.path.dirname(__file__), ".models")
@@ -57,16 +60,17 @@ def keep_main_blobs(img: Image.Image) -> Image.Image:
         a[:, :, 3] = np.where(np.isin(labels, keep), a[:, :, 3], 0)
     return Image.fromarray(a)
 
-app = FastAPI(title="Closy API")
-
-
-@app.on_event("startup")
-def startup_event():
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
     try:
         get_rembg_session()
         print("✓ Model AI rembg đã sẵn sàng trong RAM!")
     except Exception as e:
         print(f"Lưu ý khi khởi tạo rembg: {e}")
+    yield
+
+
+app = FastAPI(title="Closy API", lifespan=lifespan)
 
 
 app.add_middleware(
@@ -83,8 +87,23 @@ app.add_middleware(
 _HITS: dict[str, list[float]] = {}
 
 
+def reset_rate_limit() -> None:
+    """Xóa bộ đếm rate-limit trong bộ nhớ (hữu ích khi kiểm thử)."""
+    _HITS.clear()
+
+
+def _client_ip(request: Request) -> str:
+    cf_ip = request.headers.get("cf-connecting-ip")
+    if cf_ip and cf_ip.strip():
+        return cf_ip.strip()
+    xff = request.headers.get("x-forwarded-for")
+    if xff and xff.strip():
+        return xff.split(",")[0].strip()
+    return request.client.host if request.client else "?"
+
+
 def rate_limit(request: Request, limit: int = 20, window: int = 60):
-    ip = request.headers.get("cf-connecting-ip") or (request.client.host if request.client else "?")
+    ip = _client_ip(request)
     now = time.time()
     hits = [t for t in _HITS.get(ip, []) if now - t < window]
     if len(hits) >= limit:
@@ -99,7 +118,11 @@ def rate_limit(request: Request, limit: int = 20, window: int = 60):
 
 @app.get("/health")
 def health():
-    return {"ok": True}
+    return {
+        "ok": True,
+        "rembg_model": REMBG_MODEL,
+        "ollama_enabled": bool(OLLAMA_ENABLED and OLLAMA_HOST.strip()),
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -241,6 +264,8 @@ def classify_clothing_with_ollama(
     transparent_image: Image.Image | None = None,
 ) -> dict | None:
     """Phân loại và thẩm định trang phục bằng mô hình đa phương thức cục bộ (Ollama)."""
+    if not OLLAMA_ENABLED or not OLLAMA_HOST.strip():
+        return None
     try:
         if transparent_image:
             white_canvas = Image.new("RGB", transparent_image.size, (255, 255, 255))
@@ -279,12 +304,7 @@ def classify_clothing_with_ollama(
             "Chỉ trả về DUY NHẤT một chuỗi JSON hợp lệ (không kèm markdown):"
         )
 
-        hosts_to_try = []
-        if OLLAMA_HOST:
-            hosts_to_try.append(OLLAMA_HOST.rstrip("/"))
-        for fallback in ["http://host.docker.internal:11434", "http://127.0.0.1:11434", "http://localhost:11434"]:
-            if fallback not in hosts_to_try:
-                hosts_to_try.append(fallback)
+        hosts_to_try = [OLLAMA_HOST.rstrip("/")]
 
         models_to_try = [OLLAMA_MODEL]
         if "gemma4" not in OLLAMA_MODEL:
@@ -301,7 +321,7 @@ def classify_clothing_with_ollama(
                     "options": {"temperature": 0.1},
                 }
                 try:
-                    resp = requests.post(f"{host}/api/generate", json=payload, timeout=20)
+                    resp = requests.post(f"{host}/api/generate", json=payload, timeout=OLLAMA_TIMEOUT)
                     if resp.status_code != 200:
                         continue
                     response_text = resp.json().get("response", "").strip()
@@ -372,7 +392,12 @@ async def process_image(request: Request, _: None = Depends(rate_limit)):
     content_type = request.headers.get("content-type", "")
 
     if "application/json" in content_type:
-        body = await request.json()
+        try:
+            body = await request.json()
+        except Exception:
+            raise HTTPException(400, "Payload JSON không hợp lệ")
+        if not isinstance(body, dict):
+            raise HTTPException(400, "Payload JSON không hợp lệ")
         b64_data = body.get("image_base64") or body.get("image") or ""
         if not b64_data:
             raise HTTPException(400, "Thiếu dữ liệu ảnh image_base64 trong payload JSON")
@@ -446,6 +471,20 @@ async def process_image(request: Request, _: None = Depends(rate_limit)):
         primary["closest_preset"],
     )
 
+    primary_preset = PRESET_BY_ID.get(ai_matched_color["id"]) or PRESET_BY_ID["white"]
+    pattern, extra_presets = build_pattern_and_extras(classification, palette, primary_preset)
+    extra_colors = [
+        {
+            "hex": p["hex"],
+            "h": p["h"],
+            "s": p["s"],
+            "l": p["l"],
+            "name": p["name"],
+            "closest_palette_id": p["id"],
+        }
+        for p in extra_presets
+    ]
+
     b64_str = base64.b64encode(transparent_bytes).decode("utf-8")
     data_url = f"data:image/png;base64,{b64_str}"
 
@@ -464,6 +503,8 @@ async def process_image(request: Request, _: None = Depends(rate_limit)):
             "name": ai_matched_color["name"],
             "closest_palette_id": ai_matched_color["id"],
         },
+        "pattern": pattern,
+        "extra_colors": extra_colors,
         "palette": palette,
         "category": classification["category"],
         "name": classification["name"],

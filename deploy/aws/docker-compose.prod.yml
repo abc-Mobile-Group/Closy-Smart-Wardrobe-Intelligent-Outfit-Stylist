@@ -1,0 +1,49 @@
+services:
+  api:
+    build:
+      context: ../../server
+      dockerfile: Dockerfile
+    env_file: .env
+    environment:
+      - REMBG_HOME=/models
+    volumes:
+      - rembg_models:/models
+    expose:
+      - "8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=5)"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+    restart: unless-stopped
+
+  caddy:
+    image: caddy:2-alpine
+    env_file: .env
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # Tùy chọn: chỉ bật khi EC2 đủ RAM/GPU (ví dụ t3.xlarge/g4dn.xlarge) với:
+  #   docker compose -f docker-compose.prod.yml --profile ollama up -d --build
+  ollama:
+    image: ollama/ollama:latest
+    profiles: ["ollama"]
+    volumes:
+      - ollama_data:/root/.ollama
+    restart: unless-stopped
+
+volumes:
+  rembg_models:
+  caddy_data:
+  caddy_config:
+  ollama_data:

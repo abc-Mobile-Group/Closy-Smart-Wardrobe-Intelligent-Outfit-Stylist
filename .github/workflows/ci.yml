@@ -15,8 +15,12 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
+      - uses: actions/cache@v4
+        with:
+          path: ~/.u2net
+          key: rembg-models-${{ runner.os }}-v1
       - run: pip install -r requirements.txt -r requirements-dev.txt
-      - run: pytest -q
+      - run: pytest -q --cov=main --cov=color_extractor
 
   client:
     runs-on: ubuntu-latest

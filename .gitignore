@@ -22,3 +22,6 @@ android/
 ios/
 .DS_Store
 Thumbs.db
+coverage/
+.coverage
+*.pem

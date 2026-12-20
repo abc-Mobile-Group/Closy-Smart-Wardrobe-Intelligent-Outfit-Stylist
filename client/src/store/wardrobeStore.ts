@@ -30,7 +30,9 @@ export const useWardrobeStore = create<WardrobeState>((set, get) => ({
             p.id === n.id && p.name === n.name && p.category === n.category &&
             p.color_h === n.color_h && p.color_s === n.color_s && p.color_l === n.color_l &&
             p.formality === n.formality && p.contexts === n.contexts &&
-            p.image_path === n.image_path && p.last_worn === n.last_worn
+            p.image_path === n.image_path && p.last_worn === n.last_worn &&
+            p.wear_count === n.wear_count && p.pattern === n.pattern &&
+            p.extra_colors === n.extra_colors
           );
         });
       // Không tạo mảng mới khi dữ liệu không đổi -> tránh gọi lại API gợi ý thừa
