@@ -169,17 +169,22 @@ export default function TodayScreen() {
   const currentOutfit = outfits.length > 0 ? outfits[Math.min(activeOutfitIndex, outfits.length - 1)] : null;
   const gap = useMemo(() => describeMissing(items), [items]);
 
-  // Mục "Lâu rồi chưa mặc nhỉ?": Chỉ lấy từ đồ thật của người dùng
+  // Mục "Lâu rồi chưa mặc nhỉ?": Chỉ lấy từ đồ thật đủ ngưỡng bỏ quên
+  // - Đã từng mặc: >= 7 ngày từ lần mặc gần nhất
+  // - Chưa từng mặc: >= 14 ngày từ ngày thêm vào tủ (khớp InsightService, không nhắc đồ mới thêm)
   const reminderItem = useMemo(() => {
     if (items.length === 0) return null;
-    // Món chưa mặc bao giờ hoặc mặc lâu nhất
-    const oldest = [...items].sort(
-      (a, b) =>
-        (a.last_worn ?? '').localeCompare(b.last_worn ?? '') ||
-        a.created_at.localeCompare(b.created_at),
-    )[0];
-    const d = daysSince(oldest.last_worn);
-    if (d !== null && d < 7) return null; // mới mặc gần đây thì không nhắc
+    let best: { item: (typeof items)[number]; idleDays: number } | null = null;
+    for (const item of items) {
+      const idleDays = item.last_worn ? daysSince(item.last_worn) : daysSince(item.created_at);
+      const minDays = item.last_worn ? 7 : 14;
+      if (idleDays === null || idleDays < minDays) continue;
+      if (!best || idleDays > best.idleDays) {
+        best = { item, idleDays };
+      }
+    }
+    if (!best) return null;
+    const oldest = best.item;
     return {
       name: oldest.name || `${oldest.category} ${oldest.color_name || ''}`.trim(),
       image: { uri: oldest.image_path },
