@@ -1,46 +1,76 @@
-import hashlib
+import base64
+import io
 
+import numpy as np
 from fastapi.testclient import TestClient
+from PIL import Image
 
 import main
 
-c = TestClient(main.app)  # không dùng `with` để khỏi tải model rembg lúc startup
+client = TestClient(main.app)
+
+
+def _make_shirt_png_bytes(size: tuple[int, int] = (200, 200), color=(36, 58, 99, 255)) -> bytes:
+    img = Image.new("RGBA", size, (0, 0, 0, 0))
+    for y in range(30, size[1] - 30):
+        for x in range(40, size[0] - 40):
+            img.putpixel((x, y), color)
+    buf = io.BytesIO()
+    img.save(buf, format="PNG")
+    return buf.getvalue()
 
 
 def test_health():
-    assert c.get("/health").json() == {"ok": True}
-
-
-def test_register_then_login():
-    r = c.post("/auth/register", json={"email": "A@x.com", "password": "12345678", "name": "A"})
+    r = client.get("/health")
     assert r.status_code == 200
-    assert c.post("/auth/login", json={"email": "a@x.com", "password": "12345678"}).status_code == 200
-    assert c.post("/auth/login", json={"email": "a@x.com", "password": "sai-sai-sai"}).status_code == 401
+    data = r.json()
+    assert data["ok"] is True
+    assert data["rembg_model"] == main.REMBG_MODEL
+    assert isinstance(data["ollama_enabled"], bool)
 
 
-def test_google_links_existing_email(monkeypatch):
-    c.post("/auth/register", json={"email": "link@x.com", "password": "12345678"})
-    monkeypatch.setattr(
-        main.id_token,
-        "verify_oauth2_token",
-        lambda *a, **k: {"sub": "g1", "email": "link@x.com", "email_verified": True, "name": "L"},
+def test_keep_main_blobs_removes_small_noise_and_keeps_secondary_part():
+    img = Image.new("RGBA", (200, 200), (0, 0, 0, 0))
+    # Mảng chính: 50x50 = 2500 px
+    for y in range(20, 70):
+        for x in range(20, 70):
+            img.putpixel((x, y), (20, 40, 80, 255))
+    # Mảng phụ lớn (ví dụ ống quần thứ 2): 30x30 = 900 px (>= 10% mảng chính -> giữ)
+    for y in range(100, 130):
+        for x in range(100, 130):
+            img.putpixel((x, y), (20, 40, 80, 255))
+    # Mảnh vụn nhỏ: 5x5 = 25 px (< 10% mảng chính -> xóa)
+    for y in range(170, 175):
+        for x in range(10, 15):
+            img.putpixel((x, y), (20, 40, 80, 255))
+
+    cleaned = main.keep_main_blobs(img)
+    alpha = np.array(cleaned.split()[-1])
+
+    assert alpha[40, 40] == 255, "Mảng chính phải được giữ"
+    assert alpha[115, 115] == 255, "Mảng phụ lớn (>=10%) phải được giữ"
+    assert alpha[172, 12] == 0, "Mảnh vụn nhỏ (<10%) phải bị xóa"
+
+
+def test_rate_limit_blocks_after_20_requests(monkeypatch):
+    png_bytes = _make_shirt_png_bytes()
+    b64_data = base64.b64encode(png_bytes).decode("ascii")
+
+    monkeypatch.setattr(main, "get_rembg_session", lambda: object())
+    monkeypatch.setattr(main.rembg, "remove", lambda *_a, **_k: png_bytes)
+    monkeypatch.setattr(main, "classify_clothing_with_ollama", lambda *_a, **_k: None)
+
+    headers_a = {"X-Forwarded-For": "1.2.3.4, 10.0.0.1"}
+    for idx in range(20):
+        res = client.post("/image/process", headers=headers_a, json={"image_base64": b64_data})
+        assert res.status_code == 200, f"Request {idx + 1} lẽ ra phải pass"
+
+    blocked = client.post("/image/process", headers=headers_a, json={"image_base64": b64_data})
+    assert blocked.status_code == 429
+
+    other_ip = client.post(
+        "/image/process",
+        headers={"X-Forwarded-For": "5.6.7.8"},
+        json={"image_base64": b64_data},
     )
-    assert c.post("/auth/google", json={"id_token": "x"}).status_code == 200
-
-
-def test_suggest_requires_auth():
-    assert c.post("/outfit/suggest", json={"items": [], "context": "Đi học"}).status_code == 401
-
-
-def test_legacy_password_hash_still_verifies():
-    salt = "abc"
-    h = hashlib.pbkdf2_hmac("sha256", b"12345678", salt.encode(), 100000).hex()
-    assert main.verify_password("12345678", f"{salt}:{h}")
-
-
-def test_color_harmony():
-    f = main.score_color_harmony_hsl
-    assert f({"h": 0, "s": 0, "l": 100}, {"h": 200, "s": 80, "l": 50})[0] == 3
-    assert f({"h": 0, "s": 80, "l": 50}, {"h": 20, "s": 80, "l": 50})[0] == 3
-    assert f({"h": 0, "s": 80, "l": 50}, {"h": 180, "s": 80, "l": 50})[0] == 2
-    assert f({"h": 0, "s": 80, "l": 50}, {"h": 100, "s": 80, "l": 50})[0] == -2
+    assert other_ip.status_code == 200

@@ -1,8 +1,16 @@
 import os
 import sys
-import tempfile
 
-os.environ.setdefault("JWT_SECRET", "test-secret-test-secret-test-secret-32")
-os.environ.setdefault("GOOGLE_CLIENT_ID", "test-client")
-os.environ["DB_PATH"] = os.path.join(tempfile.mkdtemp(), "t.db")
+import pytest
+
 sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
+
+import main  # noqa: E402
+
+
+@pytest.fixture(autouse=True)
+def _reset_rate_limiter():
+    """Đảm bảo mỗi test bắt đầu với bộ đếm rate-limit sạch."""
+    main.reset_rate_limit()
+    yield
+    main.reset_rate_limit()

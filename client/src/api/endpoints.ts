@@ -1,4 +1,5 @@
 import { apiFetch } from './client';
+import type { Pattern } from '../types/item';
 
 export type ProcessedColor = {
   hex: string;
@@ -30,6 +31,8 @@ export type ProcessImageResponse = {
   width?: number;
   height?: number;
   color?: ProcessedColor;
+  extra_colors?: ProcessedColor[];
+  pattern?: Pattern;
   palette?: ColorPaletteItem[];
   process_time_sec?: number;
   category?: 'Áo' | 'Quần' | 'Váy' | 'Đầm' | 'Giày';
