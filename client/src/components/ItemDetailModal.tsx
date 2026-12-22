@@ -249,7 +249,7 @@ export default function ItemDetailModal({
                 <View style={styles.detailRow}>
                   <Text style={styles.detailLabel}>Độ lịch sự:</Text>
                   <Text style={styles.detailValue}>
-                    {formalityLabel[formality]}
+                    {formalityLabel(formality)}
                   </Text>
                 </View>
 
