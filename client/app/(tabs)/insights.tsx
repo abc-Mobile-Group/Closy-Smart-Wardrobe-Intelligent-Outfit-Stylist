@@ -11,6 +11,7 @@ import { WeatherService } from '../../src/services/WeatherService';
 import { OutfitService } from '../../src/services/OutfitService';
 import { analyzeGaps, analyzeUsage, UnderusedItem } from '../../src/services/InsightService';
 import { WardrobeItem } from '../../src/types/item';
+import { HistoryService } from '../../src/services/HistoryService';
 
 export default function InsightsScreen() {
   const router = useRouter();
@@ -21,8 +22,7 @@ export default function InsightsScreen() {
   useFocusEffect(
     useCallback(() => {
       loadItems();
-      // TODO: nối dữ liệu thật, ví dụ:
-      // HistoryRepository.getAll().then((rows) => setWornHistory(rows));
+      HistoryService.getAllDates().then(setWornHistory).catch(() => setWornHistory([]));
     }, []),
   );
 
