@@ -23,6 +23,7 @@ import { OutfitService, SuggestedOutfit } from '../../src/services/OutfitService
 import { daysSince } from '../../src/utils/date';
 import OutfitSkeleton from '../../src/components/OutfitSkeleton';
 import PermissionPrompt from '../../src/components/PermissionPrompt';
+import UsageGuide from '../../src/components/UsageGuide';
 import { describeMissing } from '../../src/utils/wardrobeGaps';
 import { useDelayedFlag } from '../../src/utils/useDelayedFlag';
 
@@ -43,6 +44,7 @@ export default function TodayScreen() {
   const [weather, setWeather] = useState<WeatherData | null>(null);
   const [weatherState, setWeatherState] = useState<'checking' | 'ok' | 'denied' | 'unavailable'>('checking');
   const [showLocationPrompt, setShowLocationPrompt] = useState(false);
+  const [showGuide, setShowGuide] = useState(false);
   const [isLoadingWeather, setIsLoadingWeather] = useState(false);
   const [outfits, setOutfits] = useState<SuggestedOutfit[]>([]);
   const [activeOutfitIndex, setActiveOutfitIndex] = useState(0);
@@ -212,9 +214,20 @@ export default function TodayScreen() {
             <Text style={styles.headerTitle}>{greeting}, {displayName}!</Text>
             <Text style={styles.headerSubtitle}>{formattedDate}</Text>
           </View>
-          <Pressable style={styles.avatar} onPress={openProfile}>
-            <Text style={styles.avatarText}>{initial}</Text>
-          </Pressable>
+          <View style={styles.headerRight}>
+            <Pressable
+              style={styles.helpBtn}
+              onPress={() => setShowGuide(true)}
+              hitSlop={8}
+              accessibilityRole="button"
+              accessibilityLabel="Hướng dẫn sử dụng"
+            >
+              <Ionicons name="help-circle-outline" size={22} color={colors.primary} />
+            </Pressable>
+            <Pressable style={styles.avatar} onPress={openProfile}>
+              <Text style={styles.avatarText}>{initial}</Text>
+            </Pressable>
+          </View>
         </View>
 
         {/* Thời tiết: chỉ hiện khi có dữ liệu thật. Không có thì hiện chip nhỏ, vẫn phối đồ bình thường */}
@@ -599,6 +612,7 @@ export default function TodayScreen() {
         onConfirm={handleAllowLocation}
         onCancel={handleLaterLocation}
       />
+      <UsageGuide visible={showGuide} onClose={() => setShowGuide(false)} />
     </SafeAreaView>
   );
 }
@@ -628,7 +642,15 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   avatarText: { fontSize: 16, fontWeight: '700', color: colors.primary },
-
+  headerRight: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  helpBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: '#F0F9FB',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   // Weather
   weatherCard: {
     flexDirection: 'row',
