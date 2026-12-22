@@ -1,7 +1,8 @@
-import React, { useCallback, useMemo } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import { Alert, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import RetentionCards from '../../src/components/RetentionCards';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors, radius, spacing } from '../../src/constants/theme';
 import { useAuthStore } from '../../src/store/authStore';
@@ -15,10 +16,13 @@ export default function InsightsScreen() {
   const router = useRouter();
   const { email, name, openProfile } = useAuthStore();
   const { items, loadItems, deleteItem } = useWardrobeStore();
+  const [wornHistory, setWornHistory] = useState<{ worn_date: string }[]>([]);
 
   useFocusEffect(
     useCallback(() => {
       loadItems();
+      // TODO: nối dữ liệu thật, ví dụ:
+      // HistoryRepository.getAll().then((rows) => setWornHistory(rows));
     }, []),
   );
 
@@ -120,6 +124,8 @@ export default function InsightsScreen() {
           </View>
         ) : (
           <>
+            <RetentionCards history={wornHistory} items={items} />
+
             <View style={styles.section}>
               <Text style={styles.sectionTitle}>Tủ còn thiếu gì?</Text>
               {gaps.length === 0 ? (
