@@ -12,7 +12,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors, radius, spacing } from '../src/constants/theme';
 import { useWardrobeStore } from '../src/store/wardrobeStore';
-import { outfitHarmony, outfitSignature, swapOutfit } from '../src/engine/swap';
+import { outfitSignature, swapOutfit } from '../src/engine/swap';
 import { HistoryService } from '../src/services/HistoryService';
 
 interface OutfitItemModel {
@@ -137,7 +137,7 @@ export default function OutfitDetailScreen() {
   const outfitTitle = params.title || `Bộ phối ${currentContext.toLowerCase()}`;
   const outfitSubtitle =
     params.subtitle ||
-    `${currentContext} · ${isOnePiece ? 'Đầm liền tôn dáng thanh lịch' : 'Phối đồ hài hòa sắc thái'}`;
+    `${currentContext} · ${isOnePiece ? 'Đầm liền tôn dáng thanh lịch' : 'Phối đồ theo dịp & độ lịch sự'}`;
 
   const contextMeta = useMemo(() => {
     switch (currentContext) {
@@ -156,7 +156,6 @@ export default function OutfitDetailScreen() {
   }, [currentContext]);
 
   // 4. Khóa / Mở khóa món đồ
-  const harmonyBadge = outfitHarmony(currentItems, dbItems)?.badgeText;
   const allLocked = currentItems.length === 0 || currentItems.every((item) => lockedItemIds.includes(item.id));
 
   const toggleLock = (id: string) => {
@@ -279,11 +278,9 @@ export default function OutfitDetailScreen() {
 
         {/* Palette Note */}
         <View style={styles.paletteBox}>
-          <Ionicons name="color-palette-outline" size={18} color={colors.primary} />
+          <Ionicons name="shuffle-outline" size={18} color={colors.primary} />
           <Text style={styles.paletteText}>
-            {harmonyBadge
-              ? `Đánh giá phối màu: ${harmonyBadge} theo quy tắc Color Harmony HSL.`
-              : 'Phối màu thời trang thông minh theo quy tắc toán học Color Harmony HSL.'}
+            Bộ đồ được chọn theo dịp và độ lịch sự của từng món. Khóa món ưng ý rồi bấm Đổi để thử bộ khác.
           </Text>
         </View>
 
@@ -312,7 +309,7 @@ export default function OutfitDetailScreen() {
                     <Text style={styles.itemMeta}>
                       {isLocked
                         ? 'Đã khóa · không thay đổi'
-                        : `${item.category} · ${item.colorName || 'Hài hòa'}`}
+                        : item.category}
                     </Text>
                   </View>
 

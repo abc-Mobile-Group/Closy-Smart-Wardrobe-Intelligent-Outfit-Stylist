@@ -14,6 +14,8 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { colors, radius, spacing } from '../constants/theme';
 import { Category, Formality, WardrobeItem } from '../types/item';
+import FormalityPicker from './FormalityPicker';
+import { formalityLabel } from '../constants/formality';
 
 const CATEGORIES: { id: Category; label: string; icon: any }[] = [
   { id: 'Áo', label: 'Áo', icon: 'shirt-outline' },
@@ -23,27 +25,9 @@ const CATEGORIES: { id: Category; label: string; icon: any }[] = [
   { id: 'Giày', label: 'Giày', icon: 'footsteps-outline' },
 ];
 
-const FORMALITY_OPTIONS: { value: Formality; label: string; desc: string }[] = [
-  { value: 1, label: '1 · Thoải mái', desc: 'Mặc ở nhà, dạo phố' },
-  { value: 3, label: '3 · Lịch sự vừa', desc: 'Đi học, công sở' },
-  { value: 5, label: '5 · Trang trọng', desc: 'Dự tiệc, sự kiện' },
-];
 
 const CONTEXT_OPTIONS = ['Đi học', 'Đi làm', 'Đi chơi', 'Hẹn hò'] as const;
 
-const COLOR_PALETTE = [
-  { id: 'white', name: 'Trắng', hex: '#FFFFFF', border: '#E2E8F0' },
-  { id: 'cream', name: 'Kem', hex: '#F5F2EB', border: '#E2E8F0' },
-  { id: 'dusty-pink', name: 'Hồng phấn', hex: '#D29B9B' },
-  { id: 'navy', name: 'Xanh đậm', hex: '#243A63' },
-  { id: 'olive', name: 'Ô liu', hex: '#636F4E' },
-  { id: 'black', name: 'Đen', hex: '#1E293B' },
-  { id: 'gray', name: 'Xám', hex: '#808080' },
-  { id: 'brown', name: 'Nâu', hex: '#795548' },
-  { id: 'blue', name: 'Xanh dương', hex: '#2196F3' },
-  { id: 'red', name: 'Đỏ', hex: '#E53935' },
-  { id: 'yellow', name: 'Vàng', hex: '#FDD835' },
-];
 
 interface ItemDetailModalProps {
   visible: boolean;
@@ -55,8 +39,6 @@ interface ItemDetailModalProps {
     data: {
       name?: string;
       category?: Category;
-      color_name?: string;
-      color_hex?: string;
       formality?: Formality;
       contexts?: string[];
     },
@@ -73,18 +55,14 @@ export default function ItemDetailModal({
   const [isEditing, setIsEditing] = useState(false);
   const [name, setName] = useState('');
   const [category, setCategory] = useState<Category>('Áo');
-  const [colorName, setColorName] = useState('');
-  const [colorHex, setColorHex] = useState('#FFFFFF');
   const [formality, setFormality] = useState<Formality>(3);
   const [contexts, setContexts] = useState<string[]>([]);
   const [isSaving, setIsSaving] = useState(false);
 
   useEffect(() => {
     if (item) {
-      setName(item.name || `${item.category} ${item.color_name || ''}`.trim());
+      setName(item.name || item.category);
       setCategory((item.category as Category) || 'Áo');
-      setColorName(item.color_name || 'Tự chọn');
-      setColorHex(item.color_hex || '#FFFFFF');
       setFormality((item.formality as Formality) || 3);
       setContexts(item.contexts ? item.contexts.split(',').filter(Boolean) : []);
       setIsEditing(false);
@@ -109,8 +87,6 @@ export default function ItemDetailModal({
       await onUpdate(item.id, {
         name: name.trim(),
         category,
-        color_name: colorName,
-        color_hex: colorHex,
         formality,
         contexts,
       });
@@ -197,7 +173,7 @@ export default function ItemDetailModal({
                               }
                             }
                             if (!replaced && (!name || name.trim() === '')) {
-                              setName(`${cat.id} ${colorName.toLowerCase()}`);
+                              setName(cat.id);
                             }
                           }
                         }}
@@ -215,80 +191,9 @@ export default function ItemDetailModal({
                   })}
                 </View>
 
-                {/* Màu sắc */}
-                <Text style={styles.label}>Màu sắc ({colorName})</Text>
-                <View style={styles.colorPaletteRow}>
-                  {COLOR_PALETTE.map((c) => {
-                    const active =
-                      colorHex.toLowerCase() === c.hex.toLowerCase() ||
-                      colorName.toLowerCase() === c.name.toLowerCase();
-                    return (
-                      <Pressable
-                        key={c.id}
-                        style={[
-                          styles.colorCircle,
-                          { backgroundColor: c.hex },
-                          c.border ? { borderWidth: 1, borderColor: c.border } : null,
-                          active && styles.colorCircleActive,
-                        ]}
-                        onPress={() => {
-                          const oldColor = colorName;
-                          setColorHex(c.hex);
-                          setColorName(c.name);
-                          if (oldColor && name.toLowerCase().includes(oldColor.toLowerCase())) {
-                            setName((prev) =>
-                              prev.replace(new RegExp(oldColor, 'i'), c.name.toLowerCase()),
-                            );
-                          } else if (/cam/i.test(name)) {
-                            setName((prev) => prev.replace(/cam/i, c.name.toLowerCase()));
-                          } else {
-                            for (const pal of COLOR_PALETTE) {
-                              if (name.toLowerCase().includes(pal.name.toLowerCase())) {
-                                setName((prev) =>
-                                  prev.replace(new RegExp(pal.name, 'i'), c.name.toLowerCase()),
-                                );
-                                break;
-                              }
-                            }
-                          }
-                        }}
-                      >
-                        {active && (
-                          <Ionicons
-                            name="checkmark"
-                            size={16}
-                            color={c.id === 'white' || c.id === 'cream' ? colors.primary : '#FFFFFF'}
-                          />
-                        )}
-                      </Pressable>
-                    );
-                  })}
-                </View>
-
                 {/* Độ lịch sự */}
                 <Text style={styles.label}>Độ lịch sự</Text>
-                <View style={styles.formalityCol}>
-                  {FORMALITY_OPTIONS.map((opt) => {
-                    const active = formality === opt.value;
-                    return (
-                      <Pressable
-                        key={opt.value}
-                        style={[styles.formalityOption, active && styles.formalityOptionActive]}
-                        onPress={() => setFormality(opt.value)}
-                      >
-                        <View style={styles.radioOuter}>
-                          {active && <View style={styles.radioInner} />}
-                        </View>
-                        <View style={{ flex: 1 }}>
-                          <Text style={[styles.formalityLabel, active && styles.formalityLabelActive]}>
-                            {opt.label}
-                          </Text>
-                          <Text style={styles.formalityDesc}>{opt.desc}</Text>
-                        </View>
-                      </Pressable>
-                    );
-                  })}
-                </View>
+                <FormalityPicker value={formality} onChange={setFormality} />
 
                 {/* Dịp mặc */}
                 <Text style={styles.label}>Phù hợp dịp nào</Text>
@@ -339,33 +244,12 @@ export default function ItemDetailModal({
                   </View>
                 </View>
 
-                {/* Màu sắc */}
-                <View style={styles.detailRow}>
-                  <Text style={styles.detailLabel}>Màu sắc:</Text>
-                  <View style={styles.colorIndicator}>
-                    <View
-                      style={[
-                        styles.colorDot,
-                        { backgroundColor: colorHex },
-                        (colorHex.toUpperCase() === '#FFFFFF' || colorHex.toUpperCase() === '#F5F2EB') && {
-                          borderWidth: 1,
-                          borderColor: '#CBD5E1',
-                        },
-                      ]}
-                    />
-                    <Text style={styles.detailValue}>{colorName}</Text>
-                  </View>
-                </View>
 
                 {/* Độ lịch sự */}
                 <View style={styles.detailRow}>
                   <Text style={styles.detailLabel}>Độ lịch sự:</Text>
                   <Text style={styles.detailValue}>
-                    {formality === 1
-                      ? '1 · Thoải mái (Casual)'
-                      : formality === 5
-                      ? '5 · Trang trọng (Formal)'
-                      : '3 · Lịch sự vừa (Smart Casual)'}
+                    {formalityLabel[formality]}
                   </Text>
                 </View>
 

@@ -204,7 +204,7 @@ export default function WardrobeScreen() {
                   {item.name}
                 </Text>
                 <Text style={styles.itemMeta} numberOfLines={1}>
-                  {item.colorName} · {item.context}
+                  {item.context}
                 </Text>
               </Pressable>
             );

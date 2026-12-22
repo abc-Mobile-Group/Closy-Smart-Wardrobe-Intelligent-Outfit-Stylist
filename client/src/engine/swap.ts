@@ -1,6 +1,4 @@
 import { WardrobeItem } from '../types/item';
-import { isBusy, itemColors } from '../utils/color';
-import { ColorHarmonyEngine } from './ColorHarmonyEngine';
 import { calculateItemContextScore, DisplayItem, mapWardrobeItemToDisplay } from './suggest';
 
 export const outfitSignature = (items: DisplayItem[]) =>
@@ -12,23 +10,8 @@ function slot(item: Pick<DisplayItem, 'category' | 'name'>): string {
   return item.category;
 }
 
-export function outfitHarmony(items: DisplayItem[], wardrobe: WardrobeItem[]) {
-  const top = items.find((item) => slot(item) === 'Áo');
-  const bottom = items.find((item) => slot(item) === 'bottom');
-  if (!top || !bottom) return null;
-  const rawOf = (item: DisplayItem) => wardrobe.find((entry) => String(entry.id) === String(item.id));
-  const colorsOf = (item: DisplayItem) => {
-    const raw = rawOf(item);
-    return raw ? itemColors(raw) : [ColorHarmonyEngine.hexToHsl(item.colorHex || '#FFFFFF')];
-  };
-  const busyOf = (item: DisplayItem) => {
-    const raw = rawOf(item);
-    return raw ? isBusy(raw) : false;
-  };
-  return ColorHarmonyEngine.evaluateSets(colorsOf(top), colorsOf(bottom), busyOf(top) && busyOf(bottom));
-}
-
-/** Keep locked slots intact; cycle through unseen alternatives before repeating. */
+/** Keep locked slots intact; cycle through unseen alternatives before repeating.
+ *  Không dùng màu: chọn theo dịp + độ lịch sự, cộng nhiễu ngẫu nhiên lớn để mỗi lần Đổi ra bộ khác. */
 export function swapOutfit(
   current: DisplayItem[], wardrobe: WardrobeItem[], lockedIds: string[],
   context: string, seen: ReadonlySet<string>, random: () => number = Math.random,
@@ -58,7 +41,7 @@ export function swapOutfit(
     const score = items.reduce((total, item) => {
       const raw = wardrobe.find((entry) => String(entry.id) === String(item.id));
       return total + (raw ? calculateItemContextScore(raw, context) : 0);
-    }, 0) + (outfitHarmony(items, wardrobe)?.score ?? 0) * 10 + random() * 2;
+    }, 0) + random() * 40;
     if (score > bestScore) { best = items; bestScore = score; }
     if (!seen.has(signature) && score > bestUnseenScore) {
       bestUnseen = items; bestUnseenScore = score;
