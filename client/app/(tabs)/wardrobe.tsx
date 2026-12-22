@@ -141,13 +141,16 @@ export default function WardrobeScreen() {
           <Text style={styles.sectionTitle}>
             {selectedCategory === 'Tất cả' ? 'Tất cả món đồ' : selectedCategory} · {filteredItems.length}
           </Text>
-          <Pressable
-            style={styles.addLinkBtn}
-            onPress={() => router.push('/add-item')}
-          >
-            <Ionicons name="add" size={16} color={colors.primary} />
-            <Text style={styles.addLinkText}>Thêm đồ</Text>
-          </Pressable>
+          <View style={{ flexDirection: 'row', gap: spacing.md }}>
+            <Pressable style={styles.addLinkBtn} onPress={() => router.push('/try-on')}>
+              <Ionicons name="bag-handle-outline" size={15} color={colors.primary} />
+              <Text style={styles.addLinkText}>Thử đồ</Text>
+            </Pressable>
+            <Pressable style={styles.addLinkBtn} onPress={() => router.push('/add-item')}>
+              <Ionicons name="add" size={16} color={colors.primary} />
+              <Text style={styles.addLinkText}>Thêm đồ</Text>
+            </Pressable>
+          </View>
         </View>
 
         {/* 3-Column Grid */}

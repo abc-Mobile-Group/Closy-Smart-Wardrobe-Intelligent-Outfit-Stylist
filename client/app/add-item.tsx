@@ -21,6 +21,7 @@ import { Category, Formality } from '../src/types/item';
 import { useWardrobeStore } from '../src/store/wardrobeStore';
 import PermissionPrompt from '../src/components/PermissionPrompt';
 import FormalityPicker from '../src/components/FormalityPicker';
+import { clampFormality } from '../src/constants/formality';
 
 const CATEGORIES: { id: Category; label: string; icon: any }[] = [
   { id: 'Áo', label: 'Áo', icon: 'shirt-outline' },
@@ -37,17 +38,31 @@ const NEUTRAL_HSL = { color_h: 0, color_s: 0, color_l: 50 };
 
 export default function AddItemScreen() {
   const router = useRouter();
-  const { category: categoryParam } = useLocalSearchParams<{ category?: string }>();
+  const {
+    category: categoryParam,
+    name: nameParam,
+    formality: formalityParam,
+    contexts: contextsParam,
+    imageUri: imageParam,
+  } = useLocalSearchParams<{
+    category?: string;
+    name?: string;
+    formality?: string;
+    contexts?: string;
+    imageUri?: string;
+  }>();
   const initialCategory: Category = CATEGORIES.some((c) => c.id === categoryParam)
     ? (categoryParam as Category)
     : 'Áo';
   const addItemToStore = useWardrobeStore((state) => state.addItem);
 
-  const [imageUri, setImageUri] = useState<string | null>(null);
-  const [itemName, setItemName] = useState('');
+  const [imageUri, setImageUri] = useState<string | null>(imageParam ? imageParam : null);
+  const [itemName, setItemName] = useState(nameParam ?? '');
   const [category, setCategory] = useState<Category>(initialCategory);
-  const [formality, setFormality] = useState<Formality>(3);
-  const [selectedContexts, setSelectedContexts] = useState<string[]>(['Đi học', 'Đi làm']);
+  const [formality, setFormality] = useState<Formality>(clampFormality(Number(formalityParam ?? 3)));
+  const [selectedContexts, setSelectedContexts] = useState<string[]>(
+    contextsParam ? contextsParam.split(',').filter(Boolean) : ['Đi học', 'Đi làm'],
+  );
   const [isSaving, setIsSaving] = useState(false);
   const [showCameraPrompt, setShowCameraPrompt] = useState(false);
 

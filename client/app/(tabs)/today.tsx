@@ -569,6 +569,16 @@ export default function TodayScreen() {
           )}
         </View>
 
+        {/* Thử đồ trước khi mua */}
+        <Pressable style={styles.eventCard} onPress={() => router.push('/try-on')}>
+          <Ionicons name="bag-handle-outline" size={22} color={colors.primary} />
+          <View style={styles.eventInfo}>
+            <Text style={styles.eventTitle}>Thử đồ trước khi mua</Text>
+            <Text style={styles.eventDesc}>Chụp món định mua trên Shopee, xem phối được mấy bộ với tủ của bạn.</Text>
+          </View>
+          <Ionicons name="chevron-forward" size={18} color={colors.textLight} />
+        </Pressable>
+        
         {/* Sự kiện quan trọng */}
         <Pressable style={styles.eventCard} onPress={() => router.push('/events')}>
           <Ionicons name="calendar-outline" size={22} color={colors.primary} />

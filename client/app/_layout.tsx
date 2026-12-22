@@ -79,6 +79,14 @@ export default function RootLayout() {
             animation: 'slide_from_right',
           }}
         />
+        <Stack.Screen
+          name="try-on"
+          options={{
+            headerShown: false,
+            contentStyle: { backgroundColor: colors.bg },
+            animation: 'slide_from_right',
+          }}
+        />
       </Stack>
       <ProfileModal visible={isProfileOpen} onClose={closeProfile} />
       {!ready && (
