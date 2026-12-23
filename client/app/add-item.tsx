@@ -70,7 +70,7 @@ export default function AddItemScreen() {
     setSelectedContexts((prev) => (prev.includes(ctx) ? prev.filter((c) => c !== ctx) : [...prev, ctx]));
 
   /** Thu nhỏ ảnh để tiết kiệm bộ nhớ; lỗi thì dùng ảnh gốc. */
-  const useImage = async (rawUri: string) => {
+  const loadImage = async (rawUri: string) => {
     const { uri } = await ImageService.compressAndResize(rawUri, 1000);
     setImageUri(uri);
   };
@@ -100,7 +100,7 @@ export default function AddItemScreen() {
         return;
       }
       const res = await ImagePicker.launchCameraAsync({ allowsEditing: true, quality: 0.85 });
-      if (!res.canceled && res.assets?.length > 0) await useImage(res.assets[0].uri);
+      if (!res.canceled && res.assets?.length > 0) await loadImage(res.assets[0].uri);
     } catch (e: any) {
       Alert.alert('Lỗi', 'Không thể mở máy ảnh: ' + (e?.message || ''));
     }
@@ -118,7 +118,7 @@ export default function AddItemScreen() {
         allowsEditing: true,
         quality: 0.85,
       });
-      if (!res.canceled && res.assets?.length > 0) await useImage(res.assets[0].uri);
+      if (!res.canceled && res.assets?.length > 0) await loadImage(res.assets[0].uri);
     } catch (e: any) {
       Alert.alert('Lỗi', 'Không thể mở thư viện: ' + (e?.message || ''));
     }
