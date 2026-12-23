@@ -12,7 +12,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors, radius, spacing } from '../src/constants/theme';
 import { useWardrobeStore } from '../src/store/wardrobeStore';
-import { outfitSignature, swapOutfit } from '../src/engine/swap';
+import { isOnePieceOutfit, orderOutfit, outfitSignature, slotOf, swapOutfit } from '../src/engine/swap';
 import { HistoryService } from '../src/services/HistoryService';
 
 interface OutfitItemModel {
@@ -115,22 +115,18 @@ export default function OutfitDetailScreen() {
     return list;
   }, [params.itemsJson, params.itemIds, dbItems]);
 
-  const [currentItems, setCurrentItems] = useState<OutfitItemModel[]>(parsedOutfitItems);
+  const [currentItems, setCurrentItems] = useState<OutfitItemModel[]>(() => orderOutfit(parsedOutfitItems));
 
   useEffect(() => {
-    setCurrentItems(parsedOutfitItems);
+    const ordered = orderOutfit(parsedOutfitItems);
+    setCurrentItems(ordered);
     setLockedItemIds([]);
-    setSeenOutfits(new Set([outfitSignature(parsedOutfitItems)]));
+    setSeenOutfits(new Set([outfitSignature(ordered)]));
     setSwapMessage('');
   }, [parsedOutfitItems]);
 
   // 2. Xác định kiểu phối đồ (One-piece đầm liền hay Two-piece áo + quần)
-  const isOnePiece = useMemo(() => {
-    if (params.type === 'one_piece') return true;
-    return currentItems.some(
-      (i) => i.category === 'Đầm' || i.name.toLowerCase().includes('đầm'),
-    );
-  }, [params.type, currentItems]);
+    const isOnePiece = useMemo(() => isOnePieceOutfit(currentItems), [currentItems]);
 
   // 3. Thông tin ngữ cảnh bối cảnh (Contexts: Đi học, Đi làm, Đi chơi, Hẹn hò)
   const currentContext = params.context || 'Đi học';
@@ -168,8 +164,23 @@ export default function OutfitDetailScreen() {
 
   const swapItems = (itemId?: string) => {
     if (itemId && lockedItemIds.includes(itemId)) return;
-    const locks = itemId ? currentItems.filter((item) => item.id !== itemId).map((item) => item.id) : lockedItemIds;
-    const next = swapOutfit(currentItems, dbItems, locks, currentContext, seenOutfits);
+    const run = (locks: string[]) =>
+      swapOutfit(currentItems, dbItems, Array.from(new Set(locks)), currentContext, seenOutfits);
+
+    let next: ReturnType<typeof swapOutfit>;
+    if (!itemId) {
+      next = run(lockedItemIds);
+    } else {
+      const target = currentItems.find((i) => i.id === itemId);
+      const targetSlot = target ? slotOf(target) : 'other';
+      const shoeIds = currentItems.filter((i) => slotOf(i) === 'shoe').map((i) => i.id);
+      const otherIds = currentItems.filter((i) => i.id !== itemId).map((i) => i.id);
+      // Đầm là cả bộ nên chỉ giữ giày, đổi được sang áo + quần. Món khác thì giữ phần còn lại.
+      next = run(targetSlot === 'dress' ? [...lockedItemIds, ...shoeIds] : otherIds);
+      // Kẹt (hết món cùng loại) thì mở cả phần thân để đổi áo + quần <-> đầm
+      if (!next && targetSlot !== 'shoe') next = run([...lockedItemIds, ...shoeIds]);
+    }
+
     if (!next) {
       setSwapMessage('Không có món thay thế trong tủ. Hãy thêm trang phục hoặc mở khóa một món khác.');
       return;
@@ -178,9 +189,15 @@ export default function OutfitDetailScreen() {
     setSeenOutfits(seenOutfits.has(signature)
       ? new Set([outfitSignature(currentItems), signature])
       : new Set([...seenOutfits, signature]));
-    const changed = next.filter((item, index) => String(item.id) !== currentItems[index].id).length;
+    const before = new Set(currentItems.map((i) => i.id));
+    const changed = next.filter((item) => !before.has(String(item.id))).length;
+    const switched = isOnePieceOutfit(next) !== isOnePieceOutfit(currentItems);
     setCurrentItems(next.map((item) => ({ ...item, id: String(item.id) })));
-    setSwapMessage(`Đã đổi ${changed} món. Các món đã khóa được giữ nguyên.`);
+    setSwapMessage(
+      switched
+        ? `Đã đổi sang ${isOnePieceOutfit(next) ? 'đầm liền' : 'áo + quần'}. Các món đã khóa được giữ nguyên.`
+        : `Đã đổi ${changed} món. Các món đã khóa được giữ nguyên.`,
+    );
   };
 
   // 7. Xác nhận mặc -> lưu lịch sử
