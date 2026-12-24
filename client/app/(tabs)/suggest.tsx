@@ -18,6 +18,7 @@ import { WeatherData, WeatherService } from '../../src/services/WeatherService';
 import { OutfitService, SuggestedOutfit } from '../../src/services/OutfitService';
 import { describeMissing } from '../../src/utils/wardrobeGaps';
 import { useDelayedFlag } from '../../src/utils/useDelayedFlag';
+import { MonitoringService } from '../../src/services/MonitoringService';
 
 const CONTEXTS = ['Đi học', 'Đi làm', 'Đi chơi', 'Hẹn hò'] as const;
 
@@ -58,7 +59,16 @@ export default function SuggestScreen() {
       setIsLoading(true);
       try {
         const list = await OutfitService.getSuggestions(items, selectedContext, weather);
-        if (isMounted) setOutfits(list);
+        if (isMounted) {
+          setOutfits(list);
+          if (list.length > 0) {
+            MonitoringService.trackEvent('outfit_suggested', {
+              screen: 'suggest',
+              context: selectedContext,
+              count: list.length,
+            });
+          }
+        }
       } catch (err) {
         console.warn('[SuggestScreen] Lỗi lấy gợi ý:', err);
       } finally {

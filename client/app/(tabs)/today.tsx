@@ -23,9 +23,9 @@ import { OutfitService, SuggestedOutfit } from '../../src/services/OutfitService
 import { daysSince } from '../../src/utils/date';
 import OutfitSkeleton from '../../src/components/OutfitSkeleton';
 import PermissionPrompt from '../../src/components/PermissionPrompt';
-import UsageGuide from '../../src/components/UsageGuide';
 import { describeMissing } from '../../src/utils/wardrobeGaps';
 import { useDelayedFlag } from '../../src/utils/useDelayedFlag';
+import { MonitoringService } from '../../src/services/MonitoringService';
 
 const CONTEXTS = [
   { id: 'school', name: 'Đi học', icon: 'school-outline' },
@@ -44,7 +44,6 @@ export default function TodayScreen() {
   const [weather, setWeather] = useState<WeatherData | null>(null);
   const [weatherState, setWeatherState] = useState<'checking' | 'ok' | 'denied' | 'unavailable'>('checking');
   const [showLocationPrompt, setShowLocationPrompt] = useState(false);
-  const [showGuide, setShowGuide] = useState(false);
   const [isLoadingWeather, setIsLoadingWeather] = useState(false);
   const [outfits, setOutfits] = useState<SuggestedOutfit[]>([]);
   const [activeOutfitIndex, setActiveOutfitIndex] = useState(0);
@@ -154,6 +153,13 @@ export default function TodayScreen() {
         if (isMounted) {
           setOutfits(list);
           setActiveOutfitIndex(0);
+          if (list.length > 0) {
+            MonitoringService.trackEvent('outfit_suggested', {
+              screen: 'today',
+              context: currentContext.name,
+              count: list.length,
+            });
+          }
         }
       } catch (err) {
         console.warn('[TodayScreen] Lỗi lấy gợi ý:', err);
@@ -214,20 +220,9 @@ export default function TodayScreen() {
             <Text style={styles.headerTitle}>{greeting}, {displayName}!</Text>
             <Text style={styles.headerSubtitle}>{formattedDate}</Text>
           </View>
-          <View style={styles.headerRight}>
-            <Pressable
-              style={styles.helpBtn}
-              onPress={() => setShowGuide(true)}
-              hitSlop={8}
-              accessibilityRole="button"
-              accessibilityLabel="Hướng dẫn sử dụng"
-            >
-              <Ionicons name="help-circle-outline" size={22} color={colors.primary} />
-            </Pressable>
-            <Pressable style={styles.avatar} onPress={openProfile}>
-              <Text style={styles.avatarText}>{initial}</Text>
-            </Pressable>
-          </View>
+          <Pressable style={styles.avatar} onPress={openProfile}>
+            <Text style={styles.avatarText}>{initial}</Text>
+          </Pressable>
         </View>
 
         {/* Thời tiết: chỉ hiện khi có dữ liệu thật. Không có thì hiện chip nhỏ, vẫn phối đồ bình thường */}
@@ -470,7 +465,7 @@ export default function TodayScreen() {
                     <Text style={styles.outfitSubtitle}>{currentOutfit.subtitle}</Text>
                   </View>
                   <View style={styles.harmonyTagBadge}>
-                    <Text style={styles.harmonyTagText}>{currentOutfit.harmonyBadge || '+3 Phối đẹp'}</Text>
+                    <Text style={styles.harmonyTagText}>{currentOutfit.harmonyBadge || 'Phối đẹp'}</Text>
                   </View>
                 </View>
 
@@ -569,16 +564,6 @@ export default function TodayScreen() {
           )}
         </View>
 
-        {/* Thử đồ trước khi mua */}
-        <Pressable style={styles.eventCard} onPress={() => router.push('/try-on')}>
-          <Ionicons name="bag-handle-outline" size={22} color={colors.primary} />
-          <View style={styles.eventInfo}>
-            <Text style={styles.eventTitle}>Thử đồ trước khi mua</Text>
-            <Text style={styles.eventDesc}>Chụp món định mua trên Shopee, xem phối được mấy bộ với tủ của bạn.</Text>
-          </View>
-          <Ionicons name="chevron-forward" size={18} color={colors.textLight} />
-        </Pressable>
-        
         {/* Sự kiện quan trọng */}
         <Pressable style={styles.eventCard} onPress={() => router.push('/events')}>
           <Ionicons name="calendar-outline" size={22} color={colors.primary} />
@@ -622,7 +607,6 @@ export default function TodayScreen() {
         onConfirm={handleAllowLocation}
         onCancel={handleLaterLocation}
       />
-      <UsageGuide visible={showGuide} onClose={() => setShowGuide(false)} />
     </SafeAreaView>
   );
 }
@@ -652,15 +636,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   avatarText: { fontSize: 16, fontWeight: '700', color: colors.primary },
-  headerRight: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  helpBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    backgroundColor: '#F0F9FB',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
+
   // Weather
   weatherCard: {
     flexDirection: 'row',

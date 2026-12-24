@@ -1,8 +1,7 @@
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useMemo } from 'react';
 import { Alert, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import RetentionCards from '../../src/components/RetentionCards';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors, radius, spacing } from '../../src/constants/theme';
 import { useAuthStore } from '../../src/store/authStore';
@@ -11,18 +10,15 @@ import { WeatherService } from '../../src/services/WeatherService';
 import { OutfitService } from '../../src/services/OutfitService';
 import { analyzeGaps, analyzeUsage, UnderusedItem } from '../../src/services/InsightService';
 import { WardrobeItem } from '../../src/types/item';
-import { HistoryService } from '../../src/services/HistoryService';
 
 export default function InsightsScreen() {
   const router = useRouter();
   const { email, name, openProfile } = useAuthStore();
   const { items, loadItems, deleteItem } = useWardrobeStore();
-  const [wornHistory, setWornHistory] = useState<{ worn_date: string }[]>([]);
 
   useFocusEffect(
     useCallback(() => {
       loadItems();
-      HistoryService.getAllDates().then(setWornHistory).catch(() => setWornHistory([]));
     }, []),
   );
 
@@ -92,6 +88,15 @@ export default function InsightsScreen() {
     <SafeAreaView style={styles.safeArea} edges={['top']}>
       <ScrollView style={styles.container} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <View style={styles.header}>
+          <Pressable
+            style={styles.backBtn}
+            onPress={() => router.back()}
+            hitSlop={10}
+            accessibilityRole="button"
+            accessibilityLabel="Quay lại"
+          >
+            <Ionicons name="arrow-back" size={22} color={colors.text} />
+          </Pressable>
           <View style={{ flex: 1 }}>
             <Text style={styles.title}>Thống kê tủ đồ</Text>
             <Text style={styles.subtitle}>Mặc đồ cũ nhiều hơn, mua đúng thứ còn thiếu</Text>
@@ -124,8 +129,6 @@ export default function InsightsScreen() {
           </View>
         ) : (
           <>
-            <RetentionCards history={wornHistory} items={items} />
-
             <View style={styles.section}>
               <Text style={styles.sectionTitle}>Tủ còn thiếu gì?</Text>
               {gaps.length === 0 ? (
@@ -190,7 +193,8 @@ const styles = StyleSheet.create({
   safeArea: { flex: 1, backgroundColor: colors.bg },
   container: { flex: 1, backgroundColor: colors.bg },
   content: { padding: spacing.md, paddingBottom: 50, gap: spacing.md },
-  header: { flexDirection: 'row', alignItems: 'center', paddingTop: 4, paddingBottom: 10 },
+  header: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingTop: 4, paddingBottom: 10 },
+  backBtn: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surfaceSubtle },
   title: { fontSize: 22, fontWeight: '800', color: colors.text, letterSpacing: -0.3 },
   subtitle: { fontSize: 12, fontWeight: '500', color: colors.textMuted, marginTop: 2 },
   avatar: { width: 38, height: 38, borderRadius: 19, backgroundColor: colors.primaryLight, alignItems: 'center', justifyContent: 'center' },

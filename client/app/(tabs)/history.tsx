@@ -1,6 +1,6 @@
 import React, { useCallback, useMemo, useState } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors, radius, spacing } from '../../src/constants/theme';
@@ -12,6 +12,7 @@ import { toDateKey } from '../../src/utils/date';
 const DAYS_OF_WEEK = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
 
 export default function HistoryScreen() {
+  const router = useRouter();
   const { saved } = useLocalSearchParams<{ saved?: string }>();
   const { email, name, openProfile } = useAuthStore();
   const { items } = useWardrobeStore();
@@ -70,9 +71,20 @@ export default function HistoryScreen() {
             <Text style={styles.title}>Những ngày mặc đẹp</Text>
             <Text style={styles.subtitle}>Nhìn lại, để phối mới từ đồ cũ</Text>
           </View>
-          <Pressable style={styles.avatar} onPress={openProfile}>
-            <Text style={styles.avatarText}>{initial}</Text>
-          </Pressable>
+          <View style={styles.headerRight}>
+            <Pressable
+              style={styles.statsBtn}
+              onPress={() => router.push('/(tabs)/insights')}
+              accessibilityRole="button"
+              accessibilityLabel="Xem thống kê tủ đồ"
+            >
+              <Ionicons name="stats-chart-outline" size={14} color={colors.primary} />
+              <Text style={styles.statsBtnText}>Thống kê</Text>
+            </Pressable>
+            <Pressable style={styles.avatar} onPress={openProfile}>
+              <Text style={styles.avatarText}>{initial}</Text>
+            </Pressable>
+          </View>
         </View>
 
         {showBanner && (
@@ -191,6 +203,17 @@ const styles = StyleSheet.create({
     paddingBottom: 10,
   },
   headerLeft: { flex: 1 },
+  headerRight: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  statsBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: colors.primaryLight,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: radius.full,
+  },
+  statsBtnText: { fontSize: 12, fontWeight: '700', color: colors.primary },
   title: { fontSize: 22, fontWeight: '800', color: colors.text, letterSpacing: -0.3 },
   subtitle: { fontSize: 12, fontWeight: '500', color: colors.textMuted, marginTop: 2 },
   avatar: {

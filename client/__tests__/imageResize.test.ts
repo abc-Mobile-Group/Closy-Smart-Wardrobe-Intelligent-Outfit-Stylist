@@ -1,24 +1,22 @@
-import { describe, test, expect } from '@jest/globals';
+import { describe, it, expect } from '@jest/globals';
 import { computeResizeAction } from '../src/services/ImageService';
 
 describe('computeResizeAction', () => {
-  test('ảnh ngang lớn -> thu nhỏ theo width', () => {
-    expect(computeResizeAction(1600, 1200, 800)).toEqual([{ resize: { width: 800 } }]);
+  it('scales landscape images by width to maxDimension', () => {
+    expect(computeResizeAction(4000, 3000, 900)).toEqual([{ resize: { width: 900 } }]);
   });
 
-  test('ảnh dọc lớn -> thu nhỏ theo height', () => {
-    expect(computeResizeAction(1000, 2400, 800)).toEqual([{ resize: { height: 800 } }]);
+  it('scales portrait images by height to maxDimension', () => {
+    expect(computeResizeAction(3000, 4000, 900)).toEqual([{ resize: { height: 900 } }]);
   });
 
-  test('ảnh vuông lớn -> thu nhỏ theo width', () => {
-    expect(computeResizeAction(1200, 1200, 800)).toEqual([{ resize: { width: 800 } }]);
+  it('does not upscale images already within maxDimension', () => {
+    expect(computeResizeAction(76, 76, 900)).toEqual([]);
+    expect(computeResizeAction(900, 600, 900)).toEqual([]);
   });
 
-  test('ảnh nhỏ hơn maxDimension -> không phóng to', () => {
-    expect(computeResizeAction(400, 600, 800)).toEqual([]);
-  });
-
-  test('kích thước không hợp lệ -> fallback resize theo width', () => {
-    expect(computeResizeAction(0, 0, 800)).toEqual([{ resize: { width: 800 } }]);
+  it('falls back to default width resize for invalid dimensions', () => {
+    expect(computeResizeAction(0, 0, 900)).toEqual([{ resize: { width: 900 } }]);
+    expect(computeResizeAction(Number.NaN, 500, 900)).toEqual([{ resize: { width: 900 } }]);
   });
 });

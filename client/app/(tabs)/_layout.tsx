@@ -1,6 +1,6 @@
 import React from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
-import { Tabs } from 'expo-router';
+import { Tabs, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors } from '../../src/constants/theme';
@@ -16,6 +16,7 @@ const renderIcon =
     };
 
 export default function TabsLayout() {
+  const router = useRouter();
   const insets = useSafeAreaInsets();
   const bottomInset = insets.bottom;
   const tabHeight = Platform.select({
@@ -88,6 +89,24 @@ export default function TabsLayout() {
         }}
       />
       <Tabs.Screen
+        name="add"
+        options={{
+          title: 'Thêm món đồ',
+          headerShown: false,
+          tabBarIcon: ({ color }: { color: any }) => (
+            <View style={styles.iconContainer}>
+              <Ionicons name="add" size={24} color={color} />
+            </View>
+          ),
+        }}
+        listeners={{
+          tabPress: (e) => {
+            e.preventDefault();
+            router.push('/add-item');
+          },
+        }}
+      />
+      <Tabs.Screen
         name="suggest"
         options={{
           title: 'Phối đồ',
@@ -106,15 +125,7 @@ export default function TabsLayout() {
       <Tabs.Screen
         name="insights"
         options={{
-          title: 'Thống kê',
-          headerShown: false,
-          tabBarIcon: renderIcon('stats-chart-outline', 'stats-chart'),
-        }}
-      />
-      <Tabs.Screen
-        name="add"
-        options={{
-          href: null, // ẩn khỏi tab bar vì đã mở qua nút Thêm món
+          href: null, // mở qua nút Thống kê ở màn Lịch sử để giữ đúng 5 tab theo Figma
           headerShown: false,
         }}
       />

@@ -12,7 +12,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors, radius, spacing } from '../src/constants/theme';
 import { useWardrobeStore } from '../src/store/wardrobeStore';
-import { isOnePieceOutfit, orderOutfit, outfitSignature, slotOf, swapOutfit } from '../src/engine/swap';
+import { MonitoringService } from '../src/services/MonitoringService';
+import { outfitHarmony, outfitSignature, swapOutfit } from '../src/engine/swap';
 import { HistoryService } from '../src/services/HistoryService';
 
 interface OutfitItemModel {
@@ -115,25 +116,29 @@ export default function OutfitDetailScreen() {
     return list;
   }, [params.itemsJson, params.itemIds, dbItems]);
 
-  const [currentItems, setCurrentItems] = useState<OutfitItemModel[]>(() => orderOutfit(parsedOutfitItems));
+  const [currentItems, setCurrentItems] = useState<OutfitItemModel[]>(parsedOutfitItems);
 
   useEffect(() => {
-    const ordered = orderOutfit(parsedOutfitItems);
-    setCurrentItems(ordered);
+    setCurrentItems(parsedOutfitItems);
     setLockedItemIds([]);
-    setSeenOutfits(new Set([outfitSignature(ordered)]));
+    setSeenOutfits(new Set([outfitSignature(parsedOutfitItems)]));
     setSwapMessage('');
   }, [parsedOutfitItems]);
 
   // 2. Xác định kiểu phối đồ (One-piece đầm liền hay Two-piece áo + quần)
-    const isOnePiece = useMemo(() => isOnePieceOutfit(currentItems), [currentItems]);
+  const isOnePiece = useMemo(() => {
+    if (params.type === 'one_piece') return true;
+    return currentItems.some(
+      (i) => i.category === 'Đầm' || i.name.toLowerCase().includes('đầm'),
+    );
+  }, [params.type, currentItems]);
 
   // 3. Thông tin ngữ cảnh bối cảnh (Contexts: Đi học, Đi làm, Đi chơi, Hẹn hò)
   const currentContext = params.context || 'Đi học';
   const outfitTitle = params.title || `Bộ phối ${currentContext.toLowerCase()}`;
   const outfitSubtitle =
     params.subtitle ||
-    `${currentContext} · ${isOnePiece ? 'Đầm liền tôn dáng thanh lịch' : 'Phối đồ theo dịp & độ lịch sự'}`;
+    `${currentContext} · ${isOnePiece ? 'Đầm liền tôn dáng thanh lịch' : 'Phối đồ hài hòa sắc thái'}`;
 
   const contextMeta = useMemo(() => {
     switch (currentContext) {
@@ -152,6 +157,7 @@ export default function OutfitDetailScreen() {
   }, [currentContext]);
 
   // 4. Khóa / Mở khóa món đồ
+  const harmonyBadge = outfitHarmony(currentItems, dbItems)?.badgeText;
   const allLocked = currentItems.length === 0 || currentItems.every((item) => lockedItemIds.includes(item.id));
 
   const toggleLock = (id: string) => {
@@ -164,23 +170,8 @@ export default function OutfitDetailScreen() {
 
   const swapItems = (itemId?: string) => {
     if (itemId && lockedItemIds.includes(itemId)) return;
-    const run = (locks: string[]) =>
-      swapOutfit(currentItems, dbItems, Array.from(new Set(locks)), currentContext, seenOutfits);
-
-    let next: ReturnType<typeof swapOutfit>;
-    if (!itemId) {
-      next = run(lockedItemIds);
-    } else {
-      const target = currentItems.find((i) => i.id === itemId);
-      const targetSlot = target ? slotOf(target) : 'other';
-      const shoeIds = currentItems.filter((i) => slotOf(i) === 'shoe').map((i) => i.id);
-      const otherIds = currentItems.filter((i) => i.id !== itemId).map((i) => i.id);
-      // Đầm là cả bộ nên chỉ giữ giày, đổi được sang áo + quần. Món khác thì giữ phần còn lại.
-      next = run(targetSlot === 'dress' ? [...lockedItemIds, ...shoeIds] : otherIds);
-      // Kẹt (hết món cùng loại) thì mở cả phần thân để đổi áo + quần <-> đầm
-      if (!next && targetSlot !== 'shoe') next = run([...lockedItemIds, ...shoeIds]);
-    }
-
+    const locks = itemId ? currentItems.filter((item) => item.id !== itemId).map((item) => item.id) : lockedItemIds;
+    const next = swapOutfit(currentItems, dbItems, locks, currentContext, seenOutfits);
     if (!next) {
       setSwapMessage('Không có món thay thế trong tủ. Hãy thêm trang phục hoặc mở khóa một món khác.');
       return;
@@ -189,15 +180,13 @@ export default function OutfitDetailScreen() {
     setSeenOutfits(seenOutfits.has(signature)
       ? new Set([outfitSignature(currentItems), signature])
       : new Set([...seenOutfits, signature]));
-    const before = new Set(currentItems.map((i) => i.id));
-    const changed = next.filter((item) => !before.has(String(item.id))).length;
-    const switched = isOnePieceOutfit(next) !== isOnePieceOutfit(currentItems);
+    const changed = next.filter((item, index) => String(item.id) !== currentItems[index].id).length;
     setCurrentItems(next.map((item) => ({ ...item, id: String(item.id) })));
-    setSwapMessage(
-      switched
-        ? `Đã đổi sang ${isOnePieceOutfit(next) ? 'đầm liền' : 'áo + quần'}. Các món đã khóa được giữ nguyên.`
-        : `Đã đổi ${changed} món. Các món đã khóa được giữ nguyên.`,
-    );
+    setSwapMessage(`Đã đổi ${changed} món. Các món đã khóa được giữ nguyên.`);
+    MonitoringService.trackEvent('outfit_swapped', {
+      context: currentContext,
+      changed,
+    });
   };
 
   // 7. Xác nhận mặc -> lưu lịch sử
@@ -208,6 +197,10 @@ export default function OutfitDetailScreen() {
     try {
       await HistoryService.confirmWear(ids, currentContext);
       await useWardrobeStore.getState().loadItems();
+      MonitoringService.trackEvent('outfit_confirmed_wear', {
+        context: currentContext,
+        item_count: ids.length,
+      });
       router.replace({ pathname: '/(tabs)/history', params: { saved: '1' } });
     } catch (e) {
       console.warn('[outfit-detail] Lưu lịch sử thất bại:', e);
@@ -293,11 +286,29 @@ export default function OutfitDetailScreen() {
           )}
         </View>
 
-        {/* Palette Note */}
+        {/* Style Note */}
         <View style={styles.paletteBox}>
-          <Ionicons name="shuffle-outline" size={18} color={colors.primary} />
+          <Ionicons name="color-palette-outline" size={18} color={colors.primary} />
           <Text style={styles.paletteText}>
-            Bộ đồ được chọn theo dịp và độ lịch sự của từng món. Khóa món ưng ý rồi bấm Đổi để thử bộ khác.
+            {(() => {
+              const b = (harmonyBadge || '').toLowerCase();
+              if (b.includes('hài hòa') || b.includes('trung tính')) {
+                return 'Tông màu hài hòa, thanh lịch và rất dễ mặc trong nhiều hoàn cảnh.';
+              }
+              if (b.includes('cùng tông') || b.includes('tone')) {
+                return 'Các món đồng điệu về sắc thái, tạo tổng thể gọn gàng và tinh tế.';
+              }
+              if (b.includes('nổi bật') || b.includes('tương phản')) {
+                return 'Phối màu có điểm nhấn nổi bật, mang lại vẻ ngoài trẻ trung và thu hút.';
+              }
+              if (b.includes('thanh lịch') || b.includes('đầm')) {
+                return 'Thiết kế liền thân gọn gàng, chỉ cần phối thêm đôi giày hợp tông là đủ nổi bật.';
+              }
+              if (b.includes('chưa cân đối') || b.includes('khó phối')) {
+                return 'Màu sắc có độ tương phản mạnh — bạn có thể thử đổi 1 món để tổng thể dịu mắt hơn.';
+              }
+              return 'Tổng thể màu sắc cân đối, tự nhiên và dễ ứng dụng hằng ngày.';
+            })()}
           </Text>
         </View>
 
@@ -326,7 +337,7 @@ export default function OutfitDetailScreen() {
                     <Text style={styles.itemMeta}>
                       {isLocked
                         ? 'Đã khóa · không thay đổi'
-                        : item.category}
+                        : `${item.category} · ${item.colorName || 'Hài hòa'}`}
                     </Text>
                   </View>
 

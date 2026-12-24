@@ -1,4 +1,4 @@
-import { describe, test, expect, beforeEach, jest } from '@jest/globals';
+﻿import { describe, test, expect, beforeEach, jest } from '@jest/globals';
 
 type HistoryRow = { id: number; worn_date: string; context: string; item_ids: string };
 type ItemRow = { id: number; last_worn: string | null; wear_count: number };

@@ -1,3 +1,4 @@
+import { ColorHarmonyEngine } from '../engine/ColorHarmonyEngine';
 import { WardrobeItem } from '../types/item';
 import { daysAgo } from '../utils/eventDate';
 
@@ -81,7 +82,12 @@ export function analyzeGaps(items: WardrobeItem[]): Gap[] {
   if (!items.some((i) => i.formality === 5)) {
     gaps.push({ id: 'no-formal', severity: 'low', title: 'Chưa có món trang trọng', detail: 'Cần ít nhất một món mức 5 cho đám cưới, phỏng vấn hoặc sự kiện.' });
   }
-
+  if (items.length >= 4) {
+    const neutral = items.filter((i) => ColorHarmonyEngine.isNeutral({ h: i.color_h ?? 0, s: i.color_s ?? 0, l: i.color_l ?? 100 })).length;
+    if (neutral < 2) {
+      gaps.push({ id: 'few-neutral', severity: 'low', title: 'Ít món màu trung tính', detail: 'Trắng, đen, be, xám giúp phối được với hầu hết các màu khác.' });
+    }
+  }
 
   // Bối cảnh nào chưa đủ đồ để lập bộ (chỉ xét khi tủ đã có áo + quần hoặc đầm)
   const canMakeOutfit = dresses.length > 0 || (tops.length > 0 && bottoms.length > 0);

@@ -6,6 +6,8 @@ import { getDb } from '../src/db/database';
 import { useAuthStore } from '../src/store/authStore';
 import { colors } from '../src/constants/theme';
 import ProfileModal from '../src/components/ProfileModal';
+import { ErrorBoundary } from '../src/components/ErrorBoundary';
+import { MonitoringService } from '../src/services/MonitoringService';
 
 export default function RootLayout() {
   const { isProfileOpen, closeProfile } = useAuthStore();
@@ -37,12 +39,14 @@ export default function RootLayout() {
         console.warn('Không mở được DB', e);
       }
       await useAuthStore.getState().init();
+      MonitoringService.trackEvent('app_open');
       setReady(true);
     })();
   }, []);
 
   return (
-    <View style={{ flex: 1, backgroundColor: colors.bg }}>
+    <ErrorBoundary>
+      <View style={{ flex: 1, backgroundColor: colors.bg }}>
       <StatusBar style="dark" />
       <Stack
         screenOptions={{
@@ -79,14 +83,6 @@ export default function RootLayout() {
             animation: 'slide_from_right',
           }}
         />
-        <Stack.Screen
-          name="try-on"
-          options={{
-            headerShown: false,
-            contentStyle: { backgroundColor: colors.bg },
-            animation: 'slide_from_right',
-          }}
-        />
       </Stack>
       <ProfileModal visible={isProfileOpen} onClose={closeProfile} />
       {!ready && (
@@ -94,7 +90,8 @@ export default function RootLayout() {
           <ActivityIndicator color={colors.primary} size="large" />
         </View>
       )}
-    </View>
+      </View>
+    </ErrorBoundary>
   );
 }
 

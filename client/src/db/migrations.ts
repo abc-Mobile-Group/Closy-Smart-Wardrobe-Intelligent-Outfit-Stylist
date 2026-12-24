@@ -49,41 +49,9 @@ const MIGRATIONS: string[] = [
     ALTER TABLE items ADD COLUMN extra_colors TEXT NOT NULL DEFAULT '';`,
 ];
 
-/**
- * DB đã có bảng nhưng PRAGMA user_version vẫn = 0 (vd cờ bị đặt lại, hoặc chạy dở ở bản build cũ):
- * đoán phiên bản schema thật từ các bảng/cột đang có để không chạy lại "CREATE TABLE items".
- * Mỗi migration chạy trong một transaction nên không thể xảy ra trạng thái nửa chừng trong một phiên bản.
- */
-async function detectExistingVersion(db: SQLiteDatabase): Promise<number> {
-  const tables = await db.getAllAsync<{ name: string }>(
-    "SELECT name FROM sqlite_master WHERE type = 'table'",
-  );
-  const hasTable = (t: string) => tables.some((x) => x.name === t);
-  if (!hasTable('items')) return 0;
-
-  const cols = await db.getAllAsync<{ name: string }>('PRAGMA table_info(items)');
-  const hasCol = (c: string) => cols.some((x) => x.name === c);
-
-  let v = 1;
-  if (hasCol('name') && hasCol('color_name') && hasCol('color_hex')) v = 2;
-  if (v === 2 && hasTable('history')) v = 3;
-  if (v === 3 && hasTable('planned_events')) v = 4;
-  if (v === 4 && hasCol('pattern') && hasCol('extra_colors')) v = 5;
-  return Math.min(v, MIGRATIONS.length);
-}
-
 export async function migrate(db: SQLiteDatabase): Promise<void> {
   const row = await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version');
   let version = row?.user_version ?? 0;
-
-  if (version === 0) {
-    const found = await detectExistingVersion(db);
-    if (found > 0) {
-      await db.execAsync(`PRAGMA user_version = ${found}`);
-      version = found;
-    }
-  }
-
   while (version < MIGRATIONS.length) {
     const next = version + 1;
     await db.withTransactionAsync(async () => {

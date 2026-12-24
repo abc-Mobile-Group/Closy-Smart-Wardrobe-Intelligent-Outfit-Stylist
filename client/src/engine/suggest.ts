@@ -1,9 +1,11 @@
 import type { WeatherData } from '../services/WeatherService';
 import type { WardrobeItem } from '../types/item';
+import { isBusy, itemColors } from '../utils/color';
 import { daysAgo } from '../utils/eventDate';
+import { ColorHarmonyEngine } from './ColorHarmonyEngine';
 
 export const EVENT_CONTEXT = 'Sự kiện quan trọng';
-/** Món chưa mặc từ ngần này ngày thì được ưu tiên hơn khi bốc ngẫu nhiên (Reuse). */
+/** Món chưa mặc từ ngần này ngày thì được cộng điểm tái sử dụng (chỉ khi bộ đã đạt). */
 export const REUSE_AFTER_DAYS = 14;
 
 export interface DisplayItem {
@@ -56,6 +58,7 @@ export function calculateWeatherScore(item: DisplayItem, weather: WeatherData): 
   } else if (isHot) {
     if (['thun', 'cộc tay', 'ngắn tay', 'lụa', 'croptop', 'phông'].some((k) => nameLower.includes(k))) score += 30;
     if (nameLower.includes('short') || nameLower.includes('ngắn') || cat === 'Váy' || cat === 'Đầm') score += 20;
+    // "be" phải khớp nguyên từ, tránh khớp nhầm trong các từ khác
     if (['trắng', 'kem', 'hồng', 'vàng'].some((k) => colorLower.includes(k)) || /(^|\s)be(\s|$)/.test(colorLower)) {
       score += 15;
     }
@@ -66,15 +69,17 @@ export function calculateWeatherScore(item: DisplayItem, weather: WeatherData): 
   return score;
 }
 
-/** Điểm một món theo bối cảnh: nhãn bối cảnh + trừ điểm lệch trang trọng + từ khóa tên. (swap.ts còn dùng) */
+/** Điểm một món theo bối cảnh: nhãn bối cảnh + trừ điểm lệch trang trọng + từ khóa tên. */
 export function calculateItemContextScore(item: WardrobeItem, context: string): number {
   let score = 0;
   const nameLower = (item.name || '').toLowerCase();
   const cat = item.category;
+  const colorLower = (item.color_name || '').toLowerCase();
   const formality = item.formality || 3;
   const ctxStr = (context || '').toLowerCase();
   const isEvent = ctxStr.includes('sự kiện');
 
+  // Nhãn bối cảnh (sự kiện quan trọng không có nhãn riêng nên bỏ qua)
   if (!isEvent) {
     const cleanCtxs = (item.contexts ? item.contexts.split(',') : []).map((c) => c.trim().toLowerCase()).filter(Boolean);
     const hasExplicit = cleanCtxs.some((c) => ctxStr.includes(c) || c.includes(ctxStr));
@@ -82,6 +87,7 @@ export function calculateItemContextScore(item: WardrobeItem, context: string): 
     else if (cleanCtxs.length > 0 && !cleanCtxs.some((c) => c.includes('mọi dịp'))) score -= 25;
   }
 
+  // Trang trọng: trừ điểm theo độ lệch so với mức mong muốn
   score -= 8 * Math.abs(formality - targetFormality(context));
 
   if (isEvent) {
@@ -94,6 +100,7 @@ export function calculateItemContextScore(item: WardrobeItem, context: string): 
   } else if (ctxStr.includes('hẹn hò')) {
     if (cat === 'Đầm') score += 45;
     else if (cat === 'Váy') score += 30;
+    if (['hồng', 'kem', 'đỏ', 'pastel'].some((k) => colorLower.includes(k))) score += 20;
   } else if (ctxStr.includes('đi học')) {
     if (['thun', 'phông', 'sơ mi', 'jeans', 'sneaker'].some((k) => nameLower.includes(k))) score += 30;
   } else if (ctxStr.includes('đi chơi')) {
@@ -105,7 +112,7 @@ export function calculateItemContextScore(item: WardrobeItem, context: string): 
 export function mapWardrobeItemToDisplay(dbItem: WardrobeItem): DisplayItem {
   return {
     id: dbItem.id,
-    name: dbItem.name || dbItem.category,
+    name: dbItem.name || `${dbItem.category} ${dbItem.color_name || ''}`.trim(),
     category: dbItem.category,
     colorName: dbItem.color_name || '',
     colorHex: dbItem.color_hex,
@@ -120,15 +127,6 @@ export const isTop = (it: WardrobeItem) => it.category === 'Áo' && !/khoác/i.t
 export const isBottom = (it: WardrobeItem) => it.category === 'Quần' || (it.category === 'Váy' && !isDress(it));
 const isShoe = (it: WardrobeItem) => it.category === 'Giày';
 
-/** Món có gắn đúng dịp (hoặc chưa gắn / "Mọi dịp"). Sự kiện quan trọng không có nhãn riêng nên luôn đúng. */
-export function matchesContext(it: WardrobeItem, context: string): boolean {
-  const ctx = (context || '').toLowerCase();
-  if (ctx.includes('sự kiện')) return true;
-  const list = (it.contexts || '').split(',').map((c) => c.trim().toLowerCase()).filter(Boolean);
-  if (list.length === 0) return true;
-  return list.includes(ctx) || list.includes('mọi dịp');
-}
-
 function titleFor(context: string): string {
   const c = context.toLowerCase();
   if (c.includes('sự kiện')) return 'Chỉn chu cho sự kiện';
@@ -139,42 +137,23 @@ function titleFor(context: string): string {
 }
 
 /**
- * Gợi ý phối đồ KHÔNG dùng màu:
- *  1. Lọc món đúng dịp và lệch trang trọng <= 1 bậc so với mức mong muốn (không có món nào đạt thì nới lỏng).
- *  2. Áo và quần/váy chênh nhau <= 1 bậc.
- *  3. Bốc ngẫu nhiên có trọng số: món lâu chưa mặc và hợp thời tiết dễ được chọn hơn.
- * Trả về danh sách đã xáo theo trọng số (score giảm dần) để pickDiverse chọn tối đa 3 bộ.
+ * Gợi ý phối đồ local-first: Tổng = Màu + Trang trọng + Đồng bộ + Tái sử dụng (+ thời tiết).
+ * Đầm đi một mình (không áo/quần); áo + quần/váy; giày chọn theo độ hợp màu.
+ * Trả về toàn bộ tổ hợp, điểm giảm dần; bộ "xung đột màu" bị loại nếu còn lựa chọn khác.
  */
 export function generateOutfitSuggestions(
   dbItems: WardrobeItem[],
   contextName: string,
   weather: WeatherData,
   now: Date = new Date(),
-  random: () => number = Math.random,
 ): LocalSuggestedOutfit[] {
   if (!dbItems || dbItems.length === 0) return [];
 
   const target = targetFormality(contextName);
-  const isEvent = contextName.toLowerCase().includes('sự kiện');
-  const ctxLower = contextName.toLowerCase();
-  const formalityOk = (it: WardrobeItem) => Math.abs((it.formality || 3) - target) <= 1;
-  const fits = (it: WardrobeItem) => matchesContext(it, contextName) && formalityOk(it);
-  const pool = (list: WardrobeItem[]) => {
-    const strict = list.filter(fits);
-    return strict.length > 0 ? strict : list;
-  };
-
-  const dresses = pool(dbItems.filter(isDress));
-  const tops = pool(dbItems.filter(isTop));
-  const bottoms = pool(dbItems.filter(isBottom));
-  const shoes = pool(dbItems.filter(isShoe));
-
-  const pickShoe = (main: WardrobeItem): WardrobeItem | null => {
-    if (shoes.length === 0) return null;
-    const near = shoes.filter((s) => Math.abs((s.formality || 3) - (main.formality || 3)) <= 1);
-    const src = near.length > 0 ? near : shoes;
-    return src[Math.floor(random() * src.length)];
-  };
+  const dresses = dbItems.filter(isDress);
+  const tops = dbItems.filter(isTop);
+  const bottoms = dbItems.filter(isBottom);
+  const shoes = dbItems.filter(isShoe);
 
   const staleOf = (items: WardrobeItem[]) => {
     let best: { it: WardrobeItem; d: number } | null = null;
@@ -187,10 +166,14 @@ export function generateOutfitSuggestions(
   const staleReason = (s: { it: WardrobeItem; d: number }) =>
     `Tái sử dụng: ${s.it.name || s.it.category} ${s.it.last_worn ? `đã ${s.d} ngày chưa mặc` : 'chưa được mặc lần nào'}`;
 
-  /** Khóa bốc ngẫu nhiên có trọng số (Efraimidis-Spirakis): weight lớn thì khóa thường lớn. */
-  const rank = (wScore: number, stale: boolean) => {
-    const weight = Math.max(0.1, 1 + wScore / 60 + (stale ? 1 : 0));
-    return Math.round(Math.pow(random(), 1 / weight) * 1000) / 10;
+  const pickShoe = (main: WardrobeItem): WardrobeItem | null => {
+    let best: WardrobeItem | null = null;
+    let bestScore = -Infinity;
+    for (const s of shoes) {
+      const sc = ColorHarmonyEngine.evaluateSets(itemColors(main), itemColors(s)).score * 10 + calculateItemContextScore(s, contextName);
+      if (sc > bestScore) { best = s; bestScore = sc; }
+    }
+    return best;
   };
 
   const candidates: LocalSuggestedOutfit[] = [];
@@ -202,65 +185,77 @@ export function generateOutfitSuggestions(
     const parts = shoe ? [d, shoe] : [d];
     const wScore = calculateWeatherScore(dd, weather);
     const stale = staleOf(parts);
-    const reasons: string[] = ['Đầm liền gọn gàng, không cần phối thêm'];
-    if (!isEvent && matchesContext(d, contextName)) reasons.push(`Đúng dịp ${ctxLower}`);
-    if (formalityOk(d)) reasons.push(`Độ lịch sự hợp ${ctxLower}`);
+    const reasons = ['Đầm liền gọn gàng, không cần phối thêm'];
+    if (Math.abs((d.formality || 3) - target) <= 1) reasons.push(`Độ lịch sự hợp ${contextName.toLowerCase()}`);
     if (wScore > 10) reasons.push(`Hợp thời tiết hiện tại (${weather.temperature}°)`);
     if (stale) reasons.push(staleReason(stale));
 
     candidates.push({
       id: `dress-${d.id}`,
       title: `Duyên dáng ${dd.name} · ${contextName}`,
-      subtitle: 'Đầm liền thanh lịch',
+      subtitle: `Đầm liền ${dd.colorName || ''} thanh lịch`.replace('  ', ' '),
       context: contextName,
       type: 'one_piece',
       harmonyScore: 3,
-      harmonyBadge: 'Đầm liền',
+      harmonyBadge: 'Thanh lịch',
       weatherAdvice: weather.recommendationAdvice,
       reasons,
       items: parts.map(mapWardrobeItemToDisplay),
-      score: rank(wScore, Boolean(stale)),
+      score: 50 + 30 + calculateItemContextScore(d, contextName) + wScore + (stale ? 10 : 0),
     });
   }
 
-  // 2. Áo + Quần/Váy (two-piece), ưu tiên cặp chênh trang trọng <= 1 bậc
-  const pairs: [WardrobeItem, WardrobeItem][] = [];
-  for (const top of tops) for (const bot of bottoms) pairs.push([top, bot]);
-  const synced = pairs.filter(([t, b]) => Math.abs((t.formality || 3) - (b.formality || 3)) <= 1);
-
-  for (const [top, bot] of synced.length > 0 ? synced : pairs) {
+  // 2. Áo + Quần/Váy (two-piece)
+  const shoeByBottom = new Map<number, WardrobeItem | null>();
+  for (const top of tops) {
     const dTop = mapWardrobeItemToDisplay(top);
-    const dBot = mapWardrobeItemToDisplay(bot);
-    const shoe = pickShoe(bot);
-    const parts = shoe ? [top, bot, shoe] : [top, bot];
-    const wScore = calculateWeatherScore(dTop, weather) + calculateWeatherScore(dBot, weather);
-    const stale = staleOf(parts);
+    for (const bot of bottoms) {
+      const dBot = mapWardrobeItemToDisplay(bot);
+      const harmony = ColorHarmonyEngine.evaluateSets(itemColors(top), itemColors(bot), isBusy(top) && isBusy(bot));
 
-    const reasons: string[] = [];
-    if (!isEvent && matchesContext(top, contextName) && matchesContext(bot, contextName)) {
-      reasons.push(`Cả hai món đều hợp dịp ${ctxLower}`);
+      if (!shoeByBottom.has(bot.id)) shoeByBottom.set(bot.id, pickShoe(bot));
+      const shoe = shoeByBottom.get(bot.id) ?? null;
+      const parts = shoe ? [top, bot, shoe] : [top, bot];
+
+      const fTop = top.formality || 3;
+      const fBot = bot.formality || 3;
+      const syncPenalty = -5 * Math.abs(fTop - fBot);
+      const wScore = calculateWeatherScore(dTop, weather) + calculateWeatherScore(dBot, weather);
+      const stale = harmony.score >= 2 ? staleOf(parts) : null; // chỉ cộng khi bộ đã đạt
+
+      const score =
+        50 +
+        calculateItemContextScore(top, contextName) +
+        calculateItemContextScore(bot, contextName) +
+        harmony.score * 10 +
+        syncPenalty +
+        wScore +
+        (stale ? 10 : 0);
+
+      const reasons = [harmony.title];
+      const dev = Math.abs(fTop - target) + Math.abs(fBot - target);
+      if (dev <= 2) reasons.push(`Độ lịch sự hợp ${contextName.toLowerCase()}`);
+      if (fTop === fBot) reasons.push('Áo và quần cùng mức trang trọng');
+      if (wScore > 20) reasons.push(`Hợp thời tiết hiện tại (${weather.temperature}°)`);
+      if (stale) reasons.push(staleReason(stale));
+
+      candidates.push({
+        id: `two-${top.id}-${bot.id}`,
+        title: titleFor(contextName),
+        subtitle: `${dTop.colorName || 'Áo'} + ${dBot.colorName || 'Quần'} · ${harmony.badgeText}`,
+        context: contextName,
+        type: 'two_piece',
+        harmonyScore: harmony.score,
+        harmonyBadge: harmony.badgeText,
+        weatherAdvice: weather.recommendationAdvice,
+        reasons,
+        items: parts.map(mapWardrobeItemToDisplay),
+        score,
+      });
     }
-    if (formalityOk(top) && formalityOk(bot)) reasons.push(`Độ lịch sự hợp ${ctxLower}`);
-    if ((top.formality || 3) === (bot.formality || 3)) reasons.push('Áo và quần cùng mức trang trọng');
-    if (wScore > 20) reasons.push(`Hợp thời tiết hiện tại (${weather.temperature}°)`);
-    if (stale) reasons.push(staleReason(stale));
-    if (reasons.length === 0) reasons.push('Phối từ những món có sẵn trong tủ');
-
-    candidates.push({
-      id: `two-${top.id}-${bot.id}`,
-      title: titleFor(contextName),
-      subtitle: `${dTop.name} + ${dBot.name}`,
-      context: contextName,
-      type: 'two_piece',
-      harmonyScore: 3,
-      harmonyBadge: 'Hợp dịp',
-      weatherAdvice: weather.recommendationAdvice,
-      reasons,
-      items: parts.map(mapWardrobeItemToDisplay),
-      score: rank(wScore, Boolean(stale)),
-    });
   }
 
   candidates.sort((a, b) => b.score - a.score);
-  return candidates;
+  const good = candidates.filter((c) => c.harmonyScore !== -2);
+  return good.length > 0 ? good : candidates;
 }

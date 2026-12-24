@@ -141,16 +141,13 @@ export default function WardrobeScreen() {
           <Text style={styles.sectionTitle}>
             {selectedCategory === 'Tất cả' ? 'Tất cả món đồ' : selectedCategory} · {filteredItems.length}
           </Text>
-          <View style={{ flexDirection: 'row', gap: spacing.md }}>
-            <Pressable style={styles.addLinkBtn} onPress={() => router.push('/try-on')}>
-              <Ionicons name="bag-handle-outline" size={15} color={colors.primary} />
-              <Text style={styles.addLinkText}>Thử đồ</Text>
-            </Pressable>
-            <Pressable style={styles.addLinkBtn} onPress={() => router.push('/add-item')}>
-              <Ionicons name="add" size={16} color={colors.primary} />
-              <Text style={styles.addLinkText}>Thêm đồ</Text>
-            </Pressable>
-          </View>
+          <Pressable
+            style={styles.addLinkBtn}
+            onPress={() => router.push('/add-item')}
+          >
+            <Ionicons name="add" size={16} color={colors.primary} />
+            <Text style={styles.addLinkText}>Thêm đồ</Text>
+          </Pressable>
         </View>
 
         {/* 3-Column Grid */}
@@ -202,12 +199,12 @@ export default function WardrobeScreen() {
                   }
                 }}
               >
-                <Image source={item.image} style={styles.itemImage} resizeMode="cover" />
+                <Image source={item.image} style={styles.itemImage} resizeMode="contain" />
                 <Text style={styles.itemName} numberOfLines={1}>
                   {item.name}
                 </Text>
                 <Text style={styles.itemMeta} numberOfLines={1}>
-                  {item.context}
+                  {item.colorName} · {item.context}
                 </Text>
               </Pressable>
             );
@@ -354,7 +351,9 @@ const styles = StyleSheet.create({
     width: '100%',
     aspectRatio: 1,
     borderRadius: radius.md,
-    backgroundColor: '#EAE6E1',
+    backgroundColor: '#F8FAFC',
+    borderWidth: 1,
+    borderColor: colors.border,
   },
   itemName: { fontSize: 12, fontWeight: '700', color: colors.text, marginTop: 2 },
   itemMeta: { fontSize: 10, color: colors.textMuted },

@@ -6,10 +6,21 @@
     "scheme": "closy",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
+    "icon": "./assets/icon.png",
     "backgroundColor": "#FDFBF7",
+    "splash": {
+      "image": "./assets/splash.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#FFFFFF"
+    },
     "android": {
       "package": "com.nhom.closy",
-      "backgroundColor": "#FDFBF7"
+      "versionCode": 1,
+      "backgroundColor": "#FDFBF7",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/icon.png",
+        "backgroundColor": "#FFFFFF"
+      }
     },
     "plugins": [
       "expo-router",
