@@ -6,8 +6,10 @@ services:
     env_file: .env
     environment:
       - REMBG_HOME=/models
+      - TELEMETRY_LOG_PATH=/data/telemetry.jsonl
     volumes:
       - rembg_models:/models
+      - telemetry_data:/data
     expose:
       - "8000"
     healthcheck:
@@ -44,6 +46,7 @@ services:
 
 volumes:
   rembg_models:
+  telemetry_data:
   caddy_data:
   caddy_config:
   ollama_data:

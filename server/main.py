@@ -1,12 +1,15 @@
 """Closy server: kiểm tra sống và xử lý ảnh trang phục (tách nền, màu sắc, nhận diện bằng AI).
 Không còn tài khoản: giới hạn tốc độ theo IP để tránh lạm dụng."""
 from contextlib import asynccontextmanager
+from datetime import datetime, timezone
 from scipy import ndimage
 import asyncio
 import base64
 import io
 import json
 import os
+import re
+import threading
 import time
 
 import numpy as np
@@ -785,4 +788,208 @@ async def process_image(request: Request, _: None = Depends(rate_limit)):
         "formality": classification["formality"],
         "contexts": classification["contexts"],
         "process_time_sec": round(time.time() - start_time, 2),
+    }
+
+
+# ---------------------------------------------------------------------------
+# Telemetry & Crash Monitoring (ẩn danh, không lưu ảnh / PII)
+# ---------------------------------------------------------------------------
+TELEMETRY_LOG_PATH = os.environ.get(
+    "TELEMETRY_LOG_PATH",
+    os.path.join(os.path.dirname(__file__), ".telemetry.jsonl"),
+)
+_TELEMETRY_LOCK = threading.Lock()
+_EVENT_NAME_RE = re.compile(r"^[a-zA-Z0-9_.-]{1,64}$")
+
+
+def telemetry_rate_limit(request: Request):
+    rate_limit(request, limit=60, window=60)
+
+
+def _sanitize_telemetry_meta(raw: object) -> dict:
+    if not isinstance(raw, dict):
+        return {}
+    clean: dict = {}
+    for k, v in list(raw.items())[:12]:
+        key = str(k)[:48]
+        if isinstance(v, (bool, int, float)):
+            if isinstance(v, float) and (np.isnan(v) or np.isinf(v)):
+                continue
+            clean[key] = v
+        elif isinstance(v, str):
+            if v.startswith("data:image") or len(v) > 200:
+                continue
+            clean[key] = v
+    return clean
+
+
+def _sanitize_telemetry_error(raw: object) -> dict | None:
+    if not isinstance(raw, dict):
+        return None
+    err: dict = {
+        "name": str(raw.get("name") or "Error")[:64],
+        "message": str(raw.get("message") or "")[:300],
+    }
+    stack = raw.get("stack")
+    if isinstance(stack, str) and stack.strip():
+        err["stack"] = stack[:800]
+    return err
+
+
+def _percentile(sorted_vals: list[float], pct: float) -> float:
+    if not sorted_vals:
+        return 0.0
+    idx = min(len(sorted_vals) - 1, max(0, int(round((pct / 100.0) * (len(sorted_vals) - 1)))))
+    return round(sorted_vals[idx], 1)
+
+
+@app.post("/telemetry/events")
+async def record_telemetry_event(request: Request, _: None = Depends(telemetry_rate_limit)):
+    """Ghi nhận sự kiện sử dụng / lỗi ẩn danh dưới dạng JSONL (không PII, không ảnh)."""
+    try:
+        body = await request.json()
+    except Exception:
+        raise HTTPException(400, "Payload JSON không hợp lệ")
+    if not isinstance(body, dict):
+        raise HTTPException(400, "Payload JSON không hợp lệ")
+
+    event_name = str(body.get("event") or "").strip()
+    if not _EVENT_NAME_RE.match(event_name):
+        raise HTTPException(400, "Tên sự kiện không hợp lệ")
+
+    record: dict = {
+        "ts": datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z"),
+        "event": event_name,
+        "session_id": str(body.get("session_id") or "")[:48],
+        "platform": str(body.get("platform") or "unknown")[:24],
+        "app_version": str(body.get("app_version") or "unknown")[:24],
+    }
+
+    duration = body.get("duration_ms")
+    if isinstance(duration, (int, float)) and not isinstance(duration, bool) and duration >= 0:
+        record["duration_ms"] = round(float(duration), 1)
+
+    meta = _sanitize_telemetry_meta(body.get("meta"))
+    if meta:
+        record["meta"] = meta
+
+    err = _sanitize_telemetry_error(body.get("error"))
+    if err:
+        record["error"] = err
+
+    line = json.dumps(record, ensure_ascii=False)
+    parent = os.path.dirname(os.path.abspath(TELEMETRY_LOG_PATH))
+    with _TELEMETRY_LOCK:
+        os.makedirs(parent, exist_ok=True)
+        with open(TELEMETRY_LOG_PATH, "a", encoding="utf-8") as fh:
+            fh.write(line + "\n")
+
+    return {"ok": True}
+
+
+@app.get("/telemetry/summary")
+def get_telemetry_summary():
+    """Tổng hợp số liệu sử dụng và độ tin cậy ẩn danh từ TELEMETRY_LOG_PATH."""
+    path = TELEMETRY_LOG_PATH
+    if not os.path.exists(path):
+        return {
+            "total_events": 0,
+            "unique_sessions": 0,
+            "by_platform": {},
+            "feature_usage": {},
+            "add_item_funnel": {"started": 0, "completed": 0, "completion_rate_pct": 0.0},
+            "image_process": {
+                "total": 0,
+                "success": 0,
+                "fallback": 0,
+                "error": 0,
+                "success_rate_pct": 0.0,
+                "avg_ms": 0.0,
+                "p50_ms": 0.0,
+                "p95_ms": 0.0,
+            },
+            "reliability": {"total_errors": 0, "crash_count": 0, "recent_errors": []},
+        }
+
+    total_events = 0
+    sessions: set[str] = set()
+    by_platform: dict[str, int] = {}
+    feature_usage: dict[str, int] = {}
+    img_durations: list[float] = []
+    recent_errors: list[dict] = []
+
+    with _TELEMETRY_LOCK:
+        with open(path, "r", encoding="utf-8") as fh:
+            for line in fh:
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    rec = json.loads(line)
+                except Exception:
+                    continue
+                if not isinstance(rec, dict):
+                    continue
+                total_events += 1
+                sid = str(rec.get("session_id") or "").strip()
+                if sid:
+                    sessions.add(sid)
+                plat = str(rec.get("platform") or "unknown")
+                by_platform[plat] = by_platform.get(plat, 0) + 1
+                ev = str(rec.get("event") or "unknown")
+                feature_usage[ev] = feature_usage.get(ev, 0) + 1
+                if ev in ("image_process_success", "image_process_fallback", "image_process_error"):
+                    dur = rec.get("duration_ms")
+                    if isinstance(dur, (int, float)) and dur >= 0:
+                        img_durations.append(float(dur))
+                if ev in ("app_error", "crash_boundary", "image_process_error") or rec.get("error"):
+                    recent_errors.append(
+                        {
+                            "ts": rec.get("ts"),
+                            "event": ev,
+                            "platform": plat,
+                            "error": rec.get("error"),
+                        }
+                    )
+
+    started = feature_usage.get("item_add_started", 0)
+    completed = feature_usage.get("item_add_completed", 0)
+    completion_rate = round((completed / started) * 100.0, 1) if started > 0 else 0.0
+
+    img_ok = feature_usage.get("image_process_success", 0)
+    img_fb = feature_usage.get("image_process_fallback", 0)
+    img_err = feature_usage.get("image_process_error", 0)
+    img_total = img_ok + img_fb + img_err
+    img_rate = round((img_ok / img_total) * 100.0, 1) if img_total > 0 else 0.0
+    img_durations.sort()
+    avg_ms = round(sum(img_durations) / len(img_durations), 1) if img_durations else 0.0
+
+    crash_count = feature_usage.get("crash_boundary", 0)
+    total_errors = feature_usage.get("app_error", 0) + crash_count + img_err
+
+    return {
+        "total_events": total_events,
+        "unique_sessions": len(sessions),
+        "by_platform": by_platform,
+        "feature_usage": feature_usage,
+        "add_item_funnel": {
+            "started": started,
+            "completed": completed,
+            "completion_rate_pct": completion_rate,
+        },
+        "image_process": {
+            "total": img_total,
+            "success": img_ok,
+            "fallback": img_fb,
+            "error": img_err,
+            "success_rate_pct": img_rate,
+            "avg_ms": avg_ms,
+            "p50_ms": _percentile(img_durations, 50),
+            "p95_ms": _percentile(img_durations, 95),
+        },
+        "reliability": {
+            "total_errors": total_errors,
+            "crash_count": crash_count,
+            "recent_errors": recent_errors[-10:],
+        },
     }

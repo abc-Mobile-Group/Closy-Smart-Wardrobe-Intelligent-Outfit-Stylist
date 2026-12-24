@@ -12,6 +12,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors, radius, spacing } from '../src/constants/theme';
 import { useWardrobeStore } from '../src/store/wardrobeStore';
+import { MonitoringService } from '../src/services/MonitoringService';
 import { outfitHarmony, outfitSignature, swapOutfit } from '../src/engine/swap';
 import { HistoryService } from '../src/services/HistoryService';
 
@@ -182,6 +183,10 @@ export default function OutfitDetailScreen() {
     const changed = next.filter((item, index) => String(item.id) !== currentItems[index].id).length;
     setCurrentItems(next.map((item) => ({ ...item, id: String(item.id) })));
     setSwapMessage(`Đã đổi ${changed} món. Các món đã khóa được giữ nguyên.`);
+    MonitoringService.trackEvent('outfit_swapped', {
+      context: currentContext,
+      changed,
+    });
   };
 
   // 7. Xác nhận mặc -> lưu lịch sử
@@ -192,6 +197,10 @@ export default function OutfitDetailScreen() {
     try {
       await HistoryService.confirmWear(ids, currentContext);
       await useWardrobeStore.getState().loadItems();
+      MonitoringService.trackEvent('outfit_confirmed_wear', {
+        context: currentContext,
+        item_count: ids.length,
+      });
       router.replace({ pathname: '/(tabs)/history', params: { saved: '1' } });
     } catch (e) {
       console.warn('[outfit-detail] Lưu lịch sử thất bại:', e);

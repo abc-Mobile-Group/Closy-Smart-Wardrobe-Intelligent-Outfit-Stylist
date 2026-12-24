@@ -9,6 +9,7 @@ import { WeatherService } from '../src/services/WeatherService';
 import { OutfitService } from '../src/services/OutfitService';
 import { EVENT_CONTEXT, EVENT_TYPES, EventService, PlannedEvent } from '../src/services/EventService';
 import { addDays, daysUntil, formatDateVi, isValidDateKey, toKey } from '../src/utils/eventDate';
+import { MonitoringService } from '../src/services/MonitoringService';
 
 const QUICK = [
   { label: 'Ngày mai', days: 1 },
@@ -50,6 +51,7 @@ export default function EventsScreen() {
       return;
     }
     await EventService.add({ date, type, note });
+    MonitoringService.trackEvent('event_created', { type });
     setNote('');
     reload();
   };

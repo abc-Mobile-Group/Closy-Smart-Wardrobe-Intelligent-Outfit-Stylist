@@ -2,6 +2,7 @@ import { Image, Platform } from 'react-native';
 import * as ImageManipulator from 'expo-image-manipulator';
 import { imageApi, ProcessImageResponse, ProcessedColor } from '../api/endpoints';
 import type { Pattern } from '../types/item';
+import { MonitoringService } from './MonitoringService';
 
 /**
  * Thu nhỏ theo cạnh dài nhất, không phóng to ảnh nhỏ hơn maxDimension.
@@ -132,6 +133,7 @@ export class ImageService {
    * Sử dụng JSON Base64: Chuẩn 100%, an toàn tuyệt đối trên mọi nền tảng (vượt qua hoàn toàn hạn chế của Expo winter/fetch FormData).
    */
   static async processClothingImage(uri: string): Promise<ProcessImageResult> {
+    const startedAt = Date.now();
     try {
       console.log('[ImageService] 1. Bắt đầu nén ảnh đầu vào:', uri);
       // 1. Tự động nén cạnh dài về tối đa 900px (không phóng to ảnh nhỏ) và trích xuất Base64 nhẹ, nhanh
@@ -180,6 +182,11 @@ export class ImageService {
       // Nếu server từ chối ảnh (không phải trang phục hoặc không tách rõ được foreground)
       if (res && (res.is_clothing === false || res.success === false)) {
         if (res.is_clothing === false) {
+          MonitoringService.trackEvent(
+            'image_process_fallback',
+            { reason: 'not_clothing' },
+            Date.now() - startedAt,
+          );
           return {
             success: false,
             isClothing: false,
@@ -191,6 +198,11 @@ export class ImageService {
             isTransparent: false,
           };
         }
+        MonitoringService.trackEvent(
+          'image_process_fallback',
+          { reason: 'low_contrast' },
+          Date.now() - startedAt,
+        );
         return {
           success: false,
           isClothing: true,
@@ -210,6 +222,11 @@ export class ImageService {
       }
 
       if (res && res.success && res.image_base64) {
+        MonitoringService.trackEvent(
+          'image_process_success',
+          { category: res.category || 'unknown' },
+          Date.now() - startedAt,
+        );
         return {
           success: true,
           isClothing: true,
@@ -237,6 +254,12 @@ export class ImageService {
         raw: error,
       });
       // Cơ chế Graceful Degradation: Giữ nguyên ảnh gốc để người dùng không bị gián đoạn trải nghiệm
+      MonitoringService.trackEvent(
+        'image_process_error',
+        { reason: error?.status ? `http_${error.status}` : 'network_or_parse' },
+        Date.now() - startedAt,
+      );
+      MonitoringService.captureError(error, { source: 'image_process' });
       return {
         success: false,
         uri: uri,

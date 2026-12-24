@@ -25,6 +25,7 @@ import InlineBanner from '../src/components/InlineBanner';
 import PermissionPrompt from '../src/components/PermissionPrompt';
 import FormalityPicker from '../src/components/FormalityPicker';
 import ColorPicker from '../src/components/ColorPicker';
+import { MonitoringService } from '../src/services/MonitoringService';
 
 // 5 danh mục chuẩn
 const CATEGORIES: { id: Category; label: string; icon: any }[] = [
@@ -158,6 +159,7 @@ export default function AddItemScreen() {
     setProcessedUri(null);
     setCurrentImageUri(rawUri);
     setIsAiTransparent(false);
+    MonitoringService.trackEvent('item_add_started');
     try {
       const result = await ImageService.processClothingImage(rawUri);
       if (token !== processToken.current) return; // đã hủy hoặc đã chọn ảnh khác
@@ -300,6 +302,10 @@ export default function AddItemScreen() {
         extra_colors: [],
         formality,
         contexts: selectedContexts.length > 0 ? selectedContexts : ['Mọi dịp'],
+      });
+      MonitoringService.trackEvent('item_add_completed', {
+        used_cutout: isAiTransparent,
+        category,
       });
       router.replace({ pathname: '/(tabs)/wardrobe', params: { added: '1' } });
     } catch (error: any) {

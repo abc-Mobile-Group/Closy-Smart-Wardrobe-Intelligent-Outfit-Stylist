@@ -3,6 +3,8 @@ export const toDateKey = (d: Date = new Date()) =>
 
 export const daysSince = (dateKey?: string | null): number | null => {
   if (!dateKey) return null;
-  const [y, m, d] = dateKey.split('-').map(Number);
+  const cleaned = dateKey.trim().slice(0, 10);
+  const [y, m, d] = cleaned.split('-').map(Number);
+  if (!Number.isFinite(y) || !Number.isFinite(m) || !Number.isFinite(d)) return null;
   return Math.floor((Date.now() - new Date(y, m - 1, d).getTime()) / 86_400_000);
 };
