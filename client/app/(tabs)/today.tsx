@@ -452,7 +452,7 @@ export default function TodayScreen() {
                     <Text style={styles.outfitSubtitle}>{currentOutfit.subtitle}</Text>
                   </View>
                   <View style={styles.harmonyTagBadge}>
-                    <Text style={styles.harmonyTagText}>{currentOutfit.harmonyBadge || '+3 Phối đẹp'}</Text>
+                    <Text style={styles.harmonyTagText}>{currentOutfit.harmonyBadge || 'Phối đẹp'}</Text>
                   </View>
                 </View>
 

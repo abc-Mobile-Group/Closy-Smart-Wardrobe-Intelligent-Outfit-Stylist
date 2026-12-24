@@ -171,3 +171,66 @@ def test_classify_ollama_disabled_returns_none(monkeypatch):
     monkeypatch.setattr(main, "OLLAMA_ENABLED", False)
     result = main.classify_clothing_with_ollama(_make_png_bytes(transparent_bg=False), "Đen", None)
     assert result is None
+
+
+def test_process_image_uses_gemini_when_configured(monkeypatch):
+    input_bytes = _make_png_bytes(transparent_bg=False)
+    _mock_rembg(monkeypatch, _make_png_bytes(transparent_bg=True))
+    monkeypatch.setattr(
+        main,
+        "classify_clothing_with_gemini",
+        lambda *_a, **_k: {
+            "is_clothing": True,
+            "category": "Váy",
+            "name": "Chân váy chữ A đen",
+            "color_name": "Đen",
+            "formality": 4,
+            "contexts": ["Đi làm", "Hẹn hò"],
+        },
+    )
+
+    b64_data = base64.b64encode(input_bytes).decode("ascii")
+    res = client.post("/image/process", json={"image_base64": b64_data})
+    assert res.status_code == 200
+    data = res.json()
+    assert data["success"] is True
+    assert data["category"] == "Váy"
+    assert data["name"] == "Chân váy chữ A đen"
+    assert data["formality"] == 4
+    assert data["contexts"] == ["Đi làm", "Hẹn hò"]
+    assert data["color"]["closest_palette_id"] == "black"
+
+
+def test_process_image_low_confidence_cutout_falls_back_with_gemini_metadata(monkeypatch):
+    input_bytes = _make_png_bytes(transparent_bg=False)
+    low_conf = Image.new("RGBA", (200, 200), (0, 0, 0, 0))
+    for y in range(80, 120):
+        for x in range(80, 120):
+            low_conf.putpixel((x, y), (245, 244, 240, 100))
+    low_buf = io.BytesIO()
+    low_conf.save(low_buf, format="PNG")
+    _mock_rembg(monkeypatch, low_buf.getvalue())
+    monkeypatch.setattr(
+        main,
+        "classify_clothing_with_gemini",
+        lambda *_a, **_k: {
+            "is_clothing": True,
+            "category": "Áo",
+            "name": "Áo thun trắng",
+            "color_name": "Trắng",
+            "formality": 2,
+            "contexts": ["Đi học", "Đi chơi"],
+        },
+    )
+
+    b64_data = base64.b64encode(input_bytes).decode("ascii")
+    res = client.post("/image/process", json={"image_base64": b64_data})
+    assert res.status_code == 200
+    data = res.json()
+    assert data["success"] is False
+    assert data["is_clothing"] is True
+    assert data["name"] == "Áo thun trắng"
+    assert data["category"] == "Áo"
+    assert data["color"]["closest_palette_id"] == "white"
+    assert data["formality"] == 2
+    assert data["contexts"] == ["Đi học", "Đi chơi"]

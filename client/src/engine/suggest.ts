@@ -197,7 +197,7 @@ export function generateOutfitSuggestions(
       context: contextName,
       type: 'one_piece',
       harmonyScore: 3,
-      harmonyBadge: '+3 Đầm liền',
+      harmonyBadge: 'Thanh lịch',
       weatherAdvice: weather.recommendationAdvice,
       reasons,
       items: parts.map(mapWardrobeItemToDisplay),

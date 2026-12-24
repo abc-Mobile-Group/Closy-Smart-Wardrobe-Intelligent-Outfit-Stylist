@@ -12,14 +12,15 @@ flowchart LR
     RP --> FS[("Thư mục ảnh wardrobe/")]
     SV --> EN["Engine: ColorHarmony, suggest, swap"]
   end
-  subgraph Server["Laptop (Docker hoặc uvicorn)"]
+  subgraph Server["AWS EC2 (Docker + Caddy HTTPS)"]
     API["FastAPI main.py"] --> RL["Giới hạn tốc độ theo IP"]
-    API --> RB["rembg (isnet) + dọn mảnh vụn"]
-    API --> KM["K-Means: màu chủ đạo"]
-    API --> OL["Ollama Gemma (tùy chọn)"]
+    API --> RB["rembg (u2net) + keep_main_blobs"]
+    API --> KM["K-Means: 26 màu chuẩn"]
+    API --> GM["Gemini Vision (gemini-3.5-flash-lite, song song)"]
+    API -. "fallback" .-> OL["Ollama Gemma / Heuristic"]
   end
   SV -- "HTTPS" --> API
-  TUN["Cloudflare Tunnel"] --- API
+  CAD["Caddy 2 (Let's Encrypt)"] --- API
 ```
 
 **Nguyên tắc:** phần lớn logic nằm ở **client**. Server **không có tài khoản, không có cơ sở dữ liệu**; chỉ làm một việc: xử lý ảnh.
@@ -48,13 +49,13 @@ Màn hình **không** gọi thẳng SQLite hay `fetch`. Hãy đi qua store hoặ
 | :--- | :--- |
 | `app/_layout.tsx` | Gốc: mở DB, đọc hồ sơ cục bộ, hiện splash tới khi sẵn sàng, khai báo Stack |
 | `app/index.tsx` | Chuyển thẳng tới `/(tabs)/today` |
-| `app/(tabs)/_layout.tsx` | Thanh tab: today, wardrobe, suggest, history, insights |
+| `app/(tabs)/_layout.tsx` | Thanh đáy 5 tab theo Figma: `today`, `wardrobe`, `add` (mở thẳng `/add-item`), `suggest`, `history` (`insights` mở qua nút **Thống kê** ở màn **Lịch sử**) |
 | `app/*.tsx` | Các màn hình (xem bảng ở `01-Tong-quan.md`) |
 | `src/api/client.ts` | `apiFetch`: timeout 15 giây, đổi lỗi mạng thành câu tiếng Việt dễ hiểu |
 | `src/api/endpoints.ts` | Kiểu và hàm gọi endpoint (`healthApi`, `imageApi`) |
 | `src/store/authStore.ts` | **Hồ sơ cục bộ** (tên hiển thị, mở/đóng hộp thoại hồ sơ). Giữ tên file cũ để các màn hình không phải sửa |
 | `src/store/wardrobeStore.ts` | Danh sách món đồ, thêm/sửa/xóa |
-| `src/services/ImageService.ts` | Nén ảnh ~800 px, gọi `/image/process` |
+| `src/services/ImageService.ts` | Nén cạnh dài tối đa `900 px` (không phóng to ảnh nhỏ, JPEG 88%), gọi `/image/process`, giữ metadata Gemini cả khi fallback về ảnh gốc |
 | `src/services/WardrobeService.ts` | Lưu ảnh + ghi SQLite |
 | `src/services/OutfitService.ts` | Gọi engine, chọn tối đa 3 bộ đa dạng |
 | `src/services/HistoryService.ts` | Xác nhận mặc, cập nhật `last_worn` và `wear_count` |
@@ -116,7 +117,7 @@ Tổng = 50 + Điểm bối cảnh (từng món) + Màu×10 + Đồng bộ + Th�
 | File | Việc |
 | :--- | :--- |
 | `main.py` | Toàn bộ API (health + xử lý ảnh: tách nền, dọn mảnh vụn `keep_main_blobs`, giới hạn tốc độ) |
-| `color_extractor.py` | K-Means lấy màu chủ đạo, ghép với bảng 11 màu của app |
+| `color_extractor.py` | K-Means lấy màu chủ đạo, lọc màu sắc tố tách biệt màu trung tính (tránh nhầm xanh đậm thành đen), ghép với bảng 26 màu chuẩn |
 | `requirements.txt`, `requirements-dev.txt` | Thư viện chạy / test |
 | `tests/` | pytest |
 | `scripts/benchmark_process.py` | Đo thời gian tách nền |

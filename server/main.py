@@ -2,6 +2,7 @@
 Không còn tài khoản: giới hạn tốc độ theo IP để tránh lạm dụng."""
 from contextlib import asynccontextmanager
 from scipy import ndimage
+import asyncio
 import base64
 import io
 import json
@@ -14,7 +15,7 @@ import rembg
 from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from PIL import Image
+from PIL import Image, ImageOps
 from starlette.concurrency import run_in_threadpool
 
 # Nạp cấu hình từ .env trước khi đọc biến môi trường
@@ -22,20 +23,25 @@ load_dotenv(os.path.join(os.path.dirname(__file__), ".env"))
 load_dotenv()
 
 try:
-    from color_extractor import PRESET_BY_ID, build_pattern_and_extras, extract_colors_from_rgba
+    from color_extractor import COLOR_NAMES_FOR_PROMPT, PRESET_BY_ID, build_pattern_and_extras, extract_colors_from_rgba, preset_from_text
 except ImportError:
-    from server.color_extractor import PRESET_BY_ID, build_pattern_and_extras, extract_colors_from_rgba
+    from server.color_extractor import COLOR_NAMES_FOR_PROMPT, PRESET_BY_ID, build_pattern_and_extras, extract_colors_from_rgba, preset_from_text
 
 Image.MAX_IMAGE_PIXELS = 40_000_000  # chặn decompression bomb
 MAX_IMAGE_SIZE = 20 * 1024 * 1024  # 20MB
 ALLOWED_ORIGINS = [o.strip() for o in os.environ.get("ALLOWED_ORIGINS", "*").split(",") if o.strip()]
+
+# Gemini Vision API (ưu tiên số 1 nếu có GEMINI_API_KEY — nhẹ, nhanh, không cần GPU)
+GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "").strip()
+GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-3.5-flash-lite").strip()
+GEMINI_TIMEOUT = float(os.environ.get("GEMINI_TIMEOUT", "12"))
 
 # Mô hình đa phương thức cục bộ (Ollama), không bắt buộc
 OLLAMA_ENABLED = os.environ.get("OLLAMA_ENABLED", "true").strip().lower() not in {"0", "false", "no", "off"}
 OLLAMA_HOST = os.environ.get("OLLAMA_HOST", "http://host.docker.internal:11434")
 OLLAMA_MODEL = os.environ.get("OLLAMA_MODEL", "gemma4:e4b")
 OLLAMA_TIMEOUT = float(os.environ.get("OLLAMA_TIMEOUT", "10"))
-REMBG_MODEL = os.environ.get("REMBG_MODEL", "isnet-general-use")
+REMBG_MODEL = os.environ.get("REMBG_MODEL", "u2net")
 # Thư mục model rembg nội bộ nếu có
 _DEFAULT_MODELS_DIR = os.path.join(os.path.dirname(__file__), ".models")
 if os.path.exists(_DEFAULT_MODELS_DIR) and not os.environ.get("REMBG_HOME"):
@@ -49,16 +55,104 @@ def get_rembg_session():
         _rembg_session = rembg.new_session(REMBG_MODEL)
     return _rembg_session
 
+def _mask_confidence(img: Image.Image) -> tuple[float, float]:
+    """Trả về (p95, p50) độ tin cậy alpha của vùng tiền cảnh (alpha > 20)."""
+    if img.mode == "L":
+        alpha = np.array(img)
+    else:
+        alpha = np.array(img.convert("RGBA"))[:, :, 3]
+    fg = alpha[alpha > 20]
+    if fg.size == 0:
+        return 0.0, 0.0
+    return float(np.percentile(fg, 95)), float(np.percentile(fg, 50))
+
+
+def _apply_alpha_mask(rgb_image: Image.Image, mask_img: Image.Image) -> Image.Image:
+    """Ghép mask alpha mới vào pixel RGB gốc (không làm bẩn màu vải sáng)."""
+    rgb = rgb_image.convert("RGB")
+    mask = mask_img.convert("L")
+    if mask.size != rgb.size:
+        mask = mask.resize(rgb.size, Image.Resampling.BILINEAR)
+    rgba = rgb.convert("RGBA")
+    rgba.putalpha(mask)
+    return rgba
+
+
 def keep_main_blobs(img: Image.Image) -> Image.Image:
-    """Giữ mảng chính của món đồ, bỏ các mảnh vụn rời (giữ cả ống quần/tay áo tách rời nếu đủ lớn)."""
+    """Giữ mảng chính sắc nét, cắt halo bóng mờ, lấp lỗ trống nhỏ và thích ứng với đồ sáng màu."""
     a = np.array(img.convert("RGBA"))
-    mask = a[:, :, 3] > 40
+    alpha = a[:, :, 3]
+    p95, _ = _mask_confidence(img)
+    if p95 <= 0:
+        a[:, :, 3] = 0
+        return Image.fromarray(a)
+
+    if p95 >= 200:
+        core_thresh = 90
+        core_mask = alpha >= core_thresh
+        opened = ndimage.binary_opening(core_mask, iterations=1)
+        mask = opened if np.any(opened) else core_mask
+    else:
+        core_thresh = max(35, int(p95 * 0.40))
+        mask = alpha >= core_thresh
+
     labels, n = ndimage.label(mask)
-    if n > 1:
+    if n >= 1:
         sizes = np.array(ndimage.sum(mask, labels, range(1, n + 1)))
-        keep = np.where(sizes >= 0.1 * sizes.max())[0] + 1
-        a[:, :, 3] = np.where(np.isin(labels, keep), a[:, :, 3], 0)
+        keep = np.where(sizes >= 0.08 * sizes.max())[0] + 1
+        base_kept = np.isin(labels, keep)
+        kept_mask = ndimage.binary_fill_holes(base_kept)
+        filled_holes = kept_mask & ~base_kept
+        min_alpha = 50 if p95 >= 200 else max(25, core_thresh)
+        cleaned = np.where(
+            filled_holes,
+            255,
+            np.where(kept_mask & (alpha >= min_alpha), alpha, 0),
+        ).astype(np.float32)
+        if p95 < 200 and p95 > 0:
+            cleaned = np.where(kept_mask & (cleaned > 0), np.clip(cleaned * (255.0 / p95), 0, 255), 0)
+        # Siết vùng đặc lên 255 để ảnh trong tủ không bị mờ xuyên thấu
+        a[:, :, 3] = np.where(cleaned >= 180, 255, cleaned).astype(np.uint8)
+    else:
+        a[:, :, 3] = 0
     return Image.fromarray(a)
+
+
+def cutout_solidity(img: Image.Image) -> float:
+    """Tỷ lệ lấp đầy bounding box của vùng foreground (phát hiện ảnh tách bị rách/loang)."""
+    alpha = np.array(img.convert("RGBA"))[:, :, 3]
+    ys, xs = np.where(alpha > 40)
+    if ys.size == 0:
+        return 0.0
+    box_area = max(1, int(ys.max() - ys.min() + 1) * int(xs.max() - xs.min() + 1))
+    return float(ys.size) / box_area
+
+
+def foreground_coverage(img: Image.Image) -> tuple[int, float]:
+    """Trả về (số pixel đục, tỷ lệ diện tích) của vùng foreground (alpha > 40)."""
+    alpha = np.array(img.convert("RGBA"))[:, :, 3]
+    opaque = int(np.sum(alpha > 40))
+    total = max(1, int(alpha.size))
+    return opaque, opaque / total
+
+
+def trim_transparent(img: Image.Image, padding_ratio: float = 0.06) -> Image.Image:
+    """Cắt gọn vùng trong suốt thừa quanh trang phục và chừa đệm đều để ảnh hiển thị to, cân giữa."""
+    rgba = img.convert("RGBA")
+    alpha = np.array(rgba)[:, :, 3]
+    rows = np.any(alpha > 20, axis=1)
+    cols = np.any(alpha > 20, axis=0)
+    if not np.any(rows) or not np.any(cols):
+        return rgba
+
+    ymin, ymax = np.where(rows)[0][[0, -1]]
+    xmin, xmax = np.where(cols)[0][[0, -1]]
+    cropped = rgba.crop((int(xmin), int(ymin), int(xmax) + 1, int(ymax) + 1))
+    crop_w, crop_h = cropped.size
+    pad = max(8, int(max(crop_w, crop_h) * padding_ratio))
+    canvas = Image.new("RGBA", (crop_w + pad * 2, crop_h + pad * 2), (0, 0, 0, 0))
+    canvas.paste(cropped, (pad, pad), cropped)
+    return canvas
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
@@ -122,6 +216,8 @@ def health():
         "ok": True,
         "rembg_model": REMBG_MODEL,
         "ollama_enabled": bool(OLLAMA_ENABLED and OLLAMA_HOST.strip()),
+        "gemini_enabled": bool(GEMINI_API_KEY),
+        "gemini_model": GEMINI_MODEL if GEMINI_API_KEY else None,
     }
 
 
@@ -206,7 +302,7 @@ def classify_clothing_heuristic(transparent_image: Image.Image, color_name: str)
                 "formality": 3,
                 "contexts": ["Đi chơi", "Hẹn hò"],
             }
-        if bot_w > 1.25 * max(top_w, 1) and aspect_ratio > 0.75:
+        if bot_w > 1.15 * max(top_w, 1) and aspect_ratio >= 0.70 and not has_split_legs:
             return {
                 "category": "Váy",
                 "name": f"Chân váy {color_name}".strip(),
@@ -240,13 +336,18 @@ def resolve_clothing_color_preset(
     item_name: str | None,
     fallback_preset: dict,
 ) -> dict:
-    """Ưu tiên màu suy ra từ tên/màu do AI mô tả, rồi mới đến màu K-Means."""
+    """Ưu tiên màu suy ra từ tên/màu do AI mô tả (khớp đủ 26 màu), rồi mới đến màu K-Means."""
     for source in (ai_color_name, item_name):
-        if source:
-            low = source.lower().strip()
-            for pid, name, hex_code, h, s, l, keywords in COLOR_KEYWORD_RULES:
-                if any(kw in low for kw in keywords):
-                    return {"id": pid, "name": name, "hex": hex_code, "h": h, "s": s, "l": l}
+        matched = preset_from_text(source)
+        if matched:
+            return {
+                "id": matched["id"],
+                "name": matched["name"],
+                "hex": matched["hex"],
+                "h": matched["h"],
+                "s": matched["s"],
+                "l": matched["l"],
+            }
 
     return {
         "id": fallback_preset.get("id", "white"),
@@ -258,6 +359,157 @@ def resolve_clothing_color_preset(
     }
 
 
+def _vision_prompt() -> str:
+    return (
+        "Bạn là chuyên gia thẩm định và phân loại thời trang cho ứng dụng tủ đồ Closy.\n"
+        "Hãy nhìn vào bức ảnh này và phân tích thật kỹ:\n\n"
+        "1. KIỂM TRA CHỦ THỂ:\n"
+        "- Bức ảnh có chứa trang phục, quần áo, váy đầm hoặc giày dép để mặc hay không?\n"
+        "- NẾU ảnh là mặt người, đồ ăn, đồ gia dụng, logo/biểu tượng, đồ chơi, thú cưng, xe cộ, tài liệu hoặc đồ vật không phải quần áo để mặc:\n"
+        '  Trả về JSON: {"is_clothing": false, "rejection_reason": "Vui lòng chọn hoặc chụp ảnh trang phục để mặc (Áo, Quần, Váy, Giày)!"}\n\n'
+        "2. NẾU ĐÚNG LÀ TRANG PHỤC ĐỂ MẶC:\n"
+        "  Trả về JSON:\n"
+        "  {\n"
+        '    "is_clothing": true,\n'
+        '    "category": "Áo" hoặc "Quần" hoặc "Váy" hoặc "Đầm" hoặc "Giày",\n'
+        '    "name": "Tên ngắn gọn món đồ tiếng Việt kèm kiểu dáng & màu (VD: Áo sơ mi trắng, Quần jeans xanh đậm, Chân váy chữ A đen, Đầm hoa hồng phấn...)",\n'
+        f'    "color_name": "Màu chủ đạo của RIÊNG MÓN ĐỒ (loại trừ da, tóc, nền). Chọn đúng 1 trong 26 màu chuẩn: {COLOR_NAMES_FOR_PROMPT}",\n'
+        '    "formality": số nguyên từ 1 đến 5 (1=Ở nhà, 2=Casual/thun-jeans, 3=Smart casual/polo-sơ mi thường, 4=Công sở/âu-blazer, 5=Formal/dạ tiệc-vest),\n'
+        '    "contexts": ["Đi học", "Đi làm", "Đi chơi", "Hẹn hò"] (chọn 1 đến 3 dịp phù hợp nhất)\n'
+        "  }\n"
+        "Chỉ trả về DUY NHẤT một chuỗi JSON hợp lệ (không kèm markdown):"
+    )
+
+
+def _prepare_vision_jpeg_b64(
+    raw_bytes: bytes,
+    transparent_image: Image.Image | None = None,
+) -> str:
+    if transparent_image:
+        white_canvas = Image.new("RGB", transparent_image.size, (255, 255, 255))
+        if transparent_image.mode == "RGBA":
+            white_canvas.paste(transparent_image, mask=transparent_image.split()[3])
+        else:
+            white_canvas.paste(transparent_image)
+        white_canvas.thumbnail((512, 512), Image.Resampling.LANCZOS)
+        buf = io.BytesIO()
+        white_canvas.save(buf, format="JPEG", quality=80)
+        return base64.b64encode(buf.getvalue()).decode("utf-8")
+
+    img = Image.open(io.BytesIO(raw_bytes))
+    img.thumbnail((512, 512), Image.Resampling.LANCZOS)
+    out_buf = io.BytesIO()
+    img.convert("RGB").save(out_buf, format="JPEG", quality=80)
+    return base64.b64encode(out_buf.getvalue()).decode("utf-8")
+
+
+def _parse_vision_classification(response_text: str, color_name: str) -> dict | None:
+    text = (response_text or "").strip()
+    if not text:
+        return None
+    if "```" in text:
+        for block in text.split("```"):
+            b = block.strip()
+            if b.startswith("json"):
+                b = b[4:].strip()
+            if b.startswith("{") and b.endswith("}"):
+                text = b
+                break
+    if "{" in text and "}" in text:
+        text = text[text.find("{") : text.rfind("}") + 1]
+
+    parsed = json.loads(text)
+    if parsed.get("is_clothing") is False:
+        return {
+            "is_clothing": False,
+            "rejection_reason": parsed.get("rejection_reason")
+            or "Vui lòng chọn hoặc chụp ảnh trang phục để mặc (Áo, Quần, Váy, Giày)!",
+        }
+
+    raw_cat = str(parsed.get("category", "")).strip()
+    low_cat = raw_cat.lower()
+    cat = "Áo"
+    if "quần" in low_cat or "jean" in low_cat:
+        cat = "Quần"
+    elif "đầm" in low_cat:
+        cat = "Đầm"
+    elif "váy" in low_cat or "skirt" in low_cat:
+        cat = "Váy"
+    elif "giày" in low_cat or "dép" in low_cat or "shoe" in low_cat:
+        cat = "Giày"
+    elif raw_cat in ["Áo", "Quần", "Váy", "Đầm", "Giày"]:
+        cat = raw_cat
+
+    try:
+        formality = int(round(float(parsed.get("formality", 3))))
+    except Exception:
+        formality = 3
+    formality = max(1, min(5, formality))
+
+    valid_contexts = ["Đi học", "Đi làm", "Đi chơi", "Hẹn hò"]
+    contexts = [c for c in (parsed.get("contexts") or []) if c in valid_contexts] or ["Đi học", "Đi làm"]
+
+    return {
+        "is_clothing": True,
+        "category": cat,
+        "name": str(parsed.get("name") or f"{cat} {color_name}").strip(),
+        "color_name": str(parsed.get("color_name") or "").strip(),
+        "formality": formality,
+        "contexts": contexts,
+    }
+
+
+def classify_clothing_with_gemini(
+    raw_bytes: bytes,
+    color_name: str,
+    transparent_image: Image.Image | None = None,
+) -> dict | None:
+    """Nhận diện trang phục bằng Gemini Vision REST API (không cần GPU, có fallback tự động)."""
+    if not GEMINI_API_KEY:
+        return None
+    try:
+        b64_img = _prepare_vision_jpeg_b64(raw_bytes, transparent_image)
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_MODEL}:generateContent"
+        headers = {
+            "x-goog-api-key": GEMINI_API_KEY,
+            "Content-Type": "application/json",
+        }
+        payload = {
+            "contents": [
+                {
+                    "parts": [
+                        {"text": _vision_prompt()},
+                        {"inline_data": {"mime_type": "image/jpeg", "data": b64_img}},
+                    ]
+                }
+            ],
+            "generationConfig": {
+                "temperature": 0.1,
+                "responseMimeType": "application/json",
+                "thinkingConfig": {"thinkingLevel": "minimal"},
+            },
+        }
+        resp = requests.post(url, headers=headers, json=payload, timeout=GEMINI_TIMEOUT)
+        if resp.status_code == 400 and "thinkingConfig" in payload["generationConfig"]:
+            retry_payload = {
+                "contents": payload["contents"],
+                "generationConfig": {
+                    k: v for k, v in payload["generationConfig"].items() if k != "thinkingConfig"
+                },
+            }
+            resp = requests.post(url, headers=headers, json=retry_payload, timeout=GEMINI_TIMEOUT)
+        if resp.status_code != 200:
+            print(f"[Gemini] HTTP {resp.status_code}: {resp.text[:160]}")
+            return None
+        body = resp.json()
+        parts = (((body.get("candidates") or [{}])[0]).get("content") or {}).get("parts") or []
+        text = "".join(p.get("text", "") for p in parts if isinstance(p, dict)).strip()
+        return _parse_vision_classification(text, color_name)
+    except Exception as e:
+        print(f"[Gemini] Lỗi nhận diện trang phục: {type(e).__name__}: {e}")
+    return None
+
+
 def classify_clothing_with_ollama(
     raw_bytes: bytes,
     color_name: str,
@@ -267,43 +519,8 @@ def classify_clothing_with_ollama(
     if not OLLAMA_ENABLED or not OLLAMA_HOST.strip():
         return None
     try:
-        if transparent_image:
-            white_canvas = Image.new("RGB", transparent_image.size, (255, 255, 255))
-            if transparent_image.mode == "RGBA":
-                white_canvas.paste(transparent_image, mask=transparent_image.split()[3])
-            else:
-                white_canvas.paste(transparent_image)
-            buf = io.BytesIO()
-            white_canvas.thumbnail((640, 640), Image.Resampling.LANCZOS)
-            white_canvas.save(buf, format="JPEG", quality=85)
-            b64_img = base64.b64encode(buf.getvalue()).decode("utf-8")
-        else:
-            img = Image.open(io.BytesIO(raw_bytes))
-            img.thumbnail((640, 640), Image.Resampling.LANCZOS)
-            out_buf = io.BytesIO()
-            img.convert("RGB").save(out_buf, format="JPEG", quality=85)
-            b64_img = base64.b64encode(out_buf.getvalue()).decode("utf-8")
-
-        prompt = (
-            "Bạn là chuyên gia thẩm định và phân loại thời trang cho ứng dụng tủ đồ Closy.\n"
-            "Hãy nhìn vào bức ảnh này và phân tích thật kỹ:\n\n"
-            "1. KIỂM TRA CHỦ THỂ:\n"
-            "- Bức ảnh có chứa trang phục, quần áo, váy đầm hoặc giày dép để mặc hay không?\n"
-            "- NẾU ảnh là mặt người, đồ ăn, đồ gia dụng, logo/biểu tượng, đồ chơi, thú cưng, xe cộ, tài liệu hoặc đồ vật không phải quần áo để mặc:\n"
-            '  Trả về JSON: {"is_clothing": false, "rejection_reason": "Vui lòng chọn hoặc chụp ảnh trang phục để mặc (Áo, Quần, Váy, Giày)!"}\n\n'
-            "2. NẾU ĐÚNG LÀ TRANG PHỤC ĐỂ MẶC:\n"
-            "  Trả về JSON:\n"
-            "  {\n"
-            '    "is_clothing": true,\n'
-            '    "category": "Áo" hoặc "Quần" hoặc "Váy" hoặc "Đầm" hoặc "Giày",\n'
-            '    "name": "Tên chi tiết món đồ tiếng Việt (VD: Áo sơ mi xanh ô liu, Đầm hồng pastel, Chân váy chữ A, Quần jeans xanh đậm...)",\n'
-            '    "color_name": "Màu sắc chủ đạo của RIÊNG MÓN ĐỒ trang phục (loại trừ màu tóc, da mặt, nền). Chọn 1 trong 11 màu chuẩn: \'Trắng\', \'Kem\', \'Hồng phấn\', \'Xanh đậm\', \'Ô liu\', \'Đen\', \'Xám\', \'Nâu\', \'Xanh dương\', \'Đỏ\', \'Vàng\'",\n'
-            '    "formality": 1 (thoải mái) hoặc 3 (lịch sự vừa) hoặc 5 (trang trọng),\n'
-            '    "contexts": ["Đi học", "Đi làm", "Đi chơi", "Hẹn hò"] (chọn 1 đến 3 dịp phù hợp nhất)\n'
-            "  }\n"
-            "Chỉ trả về DUY NHẤT một chuỗi JSON hợp lệ (không kèm markdown):"
-        )
-
+        b64_img = _prepare_vision_jpeg_b64(raw_bytes, transparent_image)
+        prompt = _vision_prompt()
         hosts_to_try = [OLLAMA_HOST.rstrip("/")]
 
         models_to_try = [OLLAMA_MODEL]
@@ -324,54 +541,9 @@ def classify_clothing_with_ollama(
                     resp = requests.post(f"{host}/api/generate", json=payload, timeout=OLLAMA_TIMEOUT)
                     if resp.status_code != 200:
                         continue
-                    response_text = resp.json().get("response", "").strip()
-
-                    if "```" in response_text:
-                        for b in response_text.split("```"):
-                            b = b.strip()
-                            if b.startswith("json"):
-                                b = b[4:].strip()
-                            if b.startswith("{") and b.endswith("}"):
-                                response_text = b
-                                break
-                    if "{" in response_text and "}" in response_text:
-                        response_text = response_text[response_text.find("{") : response_text.rfind("}") + 1]
-
-                    parsed = json.loads(response_text)
-
-                    if parsed.get("is_clothing") is False:
-                        return {
-                            "is_clothing": False,
-                            "rejection_reason": parsed.get("rejection_reason")
-                            or "Vui lòng chọn hoặc chụp ảnh trang phục để mặc (Áo, Quần, Váy, Giày)!",
-                        }
-
-                    raw_cat = str(parsed.get("category", "")).strip()
-                    low_cat = raw_cat.lower()
-                    cat = "Áo"
-                    if "quần" in low_cat or "jean" in low_cat:
-                        cat = "Quần"
-                    elif "đầm" in low_cat:
-                        cat = "Đầm"
-                    elif "váy" in low_cat or "skirt" in low_cat:
-                        cat = "Váy"
-                    elif "giày" in low_cat or "dép" in low_cat or "shoe" in low_cat:
-                        cat = "Giày"
-                    elif raw_cat in ["Áo", "Quần", "Váy", "Đầm", "Giày"]:
-                        cat = raw_cat
-
-                    return {
-                        "is_clothing": True,
-                        "category": cat,
-                        "name": parsed.get("name") or f"{cat} {color_name}",
-                        "color_name": parsed.get("color_name") or "",
-                        "formality": int(parsed.get("formality", 3)),
-                        "contexts": [
-                            c
-                            for c in parsed.get("contexts", [])
-                            if c in ["Đi học", "Đi làm", "Đi chơi", "Hẹn hò"]
-                        ] or ["Đi học", "Đi làm"],
-                    }
+                    parsed = _parse_vision_classification(resp.json().get("response", ""), color_name)
+                    if parsed:
+                        return parsed
                 except requests.ConnectionError:
                     break  # host không kết nối được, sang host kế tiếp
                 except Exception:
@@ -420,35 +592,135 @@ async def process_image(request: Request, _: None = Depends(rate_limit)):
         raise HTTPException(400, "Kích thước tệp vượt quá giới hạn 20MB")
 
     try:
-        input_image = Image.open(io.BytesIO(contents))
+        input_image = ImageOps.exif_transpose(Image.open(io.BytesIO(contents)))
     except Exception:
         raise HTTPException(400, "Dữ liệu ảnh bị lỗi hoặc không thể giải mã")
 
-    max_dim = 1000
+    max_dim = 900
     if max(input_image.size) > max_dim:
         input_image.thumbnail((max_dim, max_dim), Image.Resampling.LANCZOS)
+    input_image = input_image.convert("RGB")
 
-    raw_buffer = io.BytesIO()
-    input_image.save(raw_buffer, format="PNG")
-    raw_bytes = raw_buffer.getvalue()
+    vision_img = input_image.copy()
+    vision_img.thumbnail((512, 512), Image.Resampling.LANCZOS)
+    vision_buf = io.BytesIO()
+    vision_img.save(vision_buf, format="JPEG", quality=80)
+    vision_bytes = vision_buf.getvalue()
 
-    try:
+    def _run_rembg() -> tuple[Image.Image, float]:
         session = get_rembg_session()
-        transparent_bytes = await run_in_threadpool(rembg.remove, raw_bytes, session=session)
-        transparent_image = keep_main_blobs(Image.open(io.BytesIO(transparent_bytes)))
-        buf = io.BytesIO()
-        transparent_image.save(buf, format="PNG")
-        transparent_bytes = buf.getvalue()
-    except Exception as e:
-        raise HTTPException(500, f"Lỗi trong quá trình tách nền AI: {str(e)}")
+        rembg_out = rembg.remove(
+            input_image,
+            session=session,
+            post_process_mask=False,
+            decontaminate=False,
+        )
+        is_mock_bytes = isinstance(rembg_out, (bytes, bytearray))
+        if is_mock_bytes:
+            cutout_raw = Image.open(io.BytesIO(rembg_out)).convert("RGBA")
+        else:
+            cutout_raw = rembg_out.convert("RGBA")
+
+        p95, p50 = _mask_confidence(cutout_raw)
+        # Với đồ trắng/kem trên nền sáng (mask tin cậy thấp), thử lại bằng ảnh tăng tương phản
+        # nhưng giữ nguyên RGB gốc để không bị ám nâu hay đổi màu vải.
+        if not is_mock_bytes and (p95 < 230 or p50 < 160):
+            boosted = ImageOps.autocontrast(input_image, cutoff=1)
+            mask_out = rembg.remove(
+                boosted,
+                session=session,
+                only_mask=True,
+                post_process_mask=False,
+            )
+            if not isinstance(mask_out, (bytes, bytearray)):
+                p95_b, p50_b = _mask_confidence(mask_out)
+                if (p50_b, p95_b) > (p50, p95):
+                    cutout_raw = _apply_alpha_mask(input_image, mask_out)
+                    p95, p50 = p95_b, p50_b
+
+        return keep_main_blobs(cutout_raw), p95
+
+    # Chạy song song tách nền (rembg) và phân loại (Gemini Vision) để giảm gần một nửa thời gian chờ
+    rembg_task = run_in_threadpool(_run_rembg)
+    gemini_task = run_in_threadpool(classify_clothing_with_gemini, vision_bytes, "", None)
+    rembg_res, classification = await asyncio.gather(rembg_task, gemini_task, return_exceptions=True)
+
+    if isinstance(rembg_res, Exception):
+        raise HTTPException(500, f"Lỗi trong quá trình tách nền AI: {str(rembg_res)}")
+    transparent_image, peak_alpha = rembg_res
+    if isinstance(classification, Exception):
+        print(f"[Gemini] Lỗi bất ngờ: {type(classification).__name__}: {classification}")
+        classification = None
+
+    if classification and classification.get("is_clothing") is False:
+        rejection_msg = (
+            classification.get("rejection_reason")
+            or "Hình ảnh không phải là trang phục để mặc. Vui lòng chọn hoặc chụp ảnh Áo, Quần, Váy hoặc Giày!"
+        )
+        return {
+            "success": False,
+            "is_clothing": False,
+            "message": rejection_msg,
+            "rejection_reason": rejection_msg,
+        }
+
+    opaque_px, coverage = foreground_coverage(transparent_image)
+    solidity = cutout_solidity(transparent_image)
+    cutout_bad = (
+        opaque_px < 200
+        or coverage < 0.03
+        or peak_alpha < 150
+        or (coverage < 0.10 and solidity < 0.28)
+    )
+    if cutout_bad:
+        empty_msg = (
+            "Không tách rõ được trang phục (nền gần giống màu đồ). "
+            "Hãy giữ ảnh gốc hoặc chụp trên nền tương phản hơn."
+        )
+        fallback_payload: dict = {
+            "success": False,
+            "is_clothing": True,
+            "message": empty_msg,
+            "rejection_reason": empty_msg,
+        }
+        if classification and classification.get("is_clothing") is not False:
+            resolved = resolve_clothing_color_preset(
+                classification.get("color_name"),
+                classification.get("name"),
+                PRESET_BY_ID["white"],
+            )
+            fallback_payload.update(
+                {
+                    "category": classification.get("category"),
+                    "name": classification.get("name"),
+                    "formality": classification.get("formality"),
+                    "contexts": classification.get("contexts"),
+                    "color": {
+                        "hex": resolved["hex"],
+                        "h": resolved["h"],
+                        "s": resolved["s"],
+                        "l": resolved["l"],
+                        "name": resolved["name"],
+                        "closest_palette_id": resolved["id"],
+                    },
+                }
+            )
+        return fallback_payload
+
+    transparent_image = trim_transparent(transparent_image, padding_ratio=0.06)
+    buf = io.BytesIO()
+    transparent_image.save(buf, format="PNG", compress_level=3)
+    transparent_bytes = buf.getvalue()
 
     color_res = await run_in_threadpool(extract_colors_from_rgba, transparent_image)
     primary = color_res["primary"]
     palette = color_res["palette"]
 
-    classification = await run_in_threadpool(
-        classify_clothing_with_ollama, raw_bytes, primary["name"], transparent_image
-    )
+    # Fallback: Gemini -> Ollama cục bộ -> Heuristic hình học
+    if not classification:
+        classification = await run_in_threadpool(
+            classify_clothing_with_ollama, vision_bytes, primary["name"], transparent_image
+        )
 
     if classification and classification.get("is_clothing") is False:
         rejection_msg = (
@@ -464,6 +736,8 @@ async def process_image(request: Request, _: None = Depends(rate_limit)):
 
     if not classification:
         classification = classify_clothing_heuristic(transparent_image, primary["name"])
+    elif not classification.get("name") or classification.get("name") == classification.get("category"):
+        classification["name"] = f"{classification['category']} {primary['name']}".strip()
 
     ai_matched_color = resolve_clothing_color_preset(
         classification.get("color_name"),

@@ -1,7 +1,88 @@
-import { Platform } from 'react-native';
+import { Image, Platform } from 'react-native';
 import * as ImageManipulator from 'expo-image-manipulator';
 import { imageApi, ProcessImageResponse, ProcessedColor } from '../api/endpoints';
 import type { Pattern } from '../types/item';
+
+/**
+ * Thu nhỏ theo cạnh dài nhất, không phóng to ảnh nhỏ hơn maxDimension.
+ */
+export function computeResizeAction(
+  width: number,
+  height: number,
+  maxDimension: number = 900,
+): ImageManipulator.Action[] {
+  if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) {
+    return [{ resize: { width: maxDimension } }];
+  }
+  if (Math.max(width, height) <= maxDimension) {
+    return [];
+  }
+  if (width >= height) {
+    return [{ resize: { width: maxDimension } }];
+  }
+  return [{ resize: { height: maxDimension } }];
+}
+
+function getImageSize(uri: string, timeoutMs = 3000): Promise<{ width: number; height: number } | null> {
+  return new Promise((resolve) => {
+    let settled = false;
+    const timer = setTimeout(() => {
+      if (!settled) {
+        settled = true;
+        resolve(null);
+      }
+    }, timeoutMs);
+
+    try {
+      if (Platform.OS === 'web' && typeof (globalThis as any).Image === 'function') {
+        const img = new (globalThis as any).Image();
+        img.onload = () => {
+          if (!settled) {
+            settled = true;
+            clearTimeout(timer);
+            resolve({
+              width: img.naturalWidth || img.width || 0,
+              height: img.naturalHeight || img.height || 0,
+            });
+          }
+        };
+        img.onerror = () => {
+          if (!settled) {
+            settled = true;
+            clearTimeout(timer);
+            resolve(null);
+          }
+        };
+        img.src = uri;
+        return;
+      }
+
+      Image.getSize(
+        uri,
+        (width, height) => {
+          if (!settled) {
+            settled = true;
+            clearTimeout(timer);
+            resolve({ width, height });
+          }
+        },
+        () => {
+          if (!settled) {
+            settled = true;
+            clearTimeout(timer);
+            resolve(null);
+          }
+        },
+      );
+    } catch {
+      if (!settled) {
+        settled = true;
+        clearTimeout(timer);
+        resolve(null);
+      }
+    }
+  });
+}
 
 export type ProcessImageResult = {
   success: boolean;
@@ -24,16 +105,17 @@ export type ProcessImageResult = {
 
 export class ImageService {
   /**
-   * Nén và thu nhỏ ảnh: Giới hạn cạnh dài nhất về khoảng 800px với chất lượng 80% JPEG.
-   * Giúp kích thước tệp upload luôn nhỏ (< 300KB), tối ưu băng thông và giảm thời gian AI xử lý < 2s.
+   * Nén và thu nhỏ ảnh theo cạnh dài nhất (mặc định 1200px, JPEG 0.92), không phóng to ảnh nhỏ.
    */
-  static async compressAndResize(uri: string, maxDimension: number = 800): Promise<{ uri: string; base64?: string }> {
+  static async compressAndResize(uri: string, maxDimension: number = 900): Promise<{ uri: string; base64?: string }> {
     try {
+      const size = await getImageSize(uri);
+      const actions = size ? computeResizeAction(size.width, size.height, maxDimension) : [];
       const manipResult = await ImageManipulator.manipulateAsync(
         uri,
-        [{ resize: { width: maxDimension } }],
+        actions,
         {
-          compress: 0.8,
+          compress: 0.88,
           format: ImageManipulator.SaveFormat.JPEG,
           base64: true,
         },
@@ -52,8 +134,8 @@ export class ImageService {
   static async processClothingImage(uri: string): Promise<ProcessImageResult> {
     try {
       console.log('[ImageService] 1. Bắt đầu nén ảnh đầu vào:', uri);
-      // 1. Tự động nén cạnh dài về ~800px và trích xuất Base64
-      const compressed = await this.compressAndResize(uri, 800);
+      // 1. Tự động nén cạnh dài về tối đa 900px (không phóng to ảnh nhỏ) và trích xuất Base64 nhẹ, nhanh
+      const compressed = await this.compressAndResize(uri, 900);
       console.log('[ImageService] 2. Nén ảnh thành công:', {
         uri: compressed.uri,
         hasBase64: Boolean(compressed.base64),
@@ -95,17 +177,35 @@ export class ImageService {
         processTime: res?.process_time_sec,
       });
 
-      // Nếu AI phát hiện không phải trang phục để mặc
+      // Nếu server từ chối ảnh (không phải trang phục hoặc không tách rõ được foreground)
       if (res && (res.is_clothing === false || res.success === false)) {
+        if (res.is_clothing === false) {
+          return {
+            success: false,
+            isClothing: false,
+            rejectionReason:
+              res.rejection_reason ||
+              res.message ||
+              'Vui lòng chọn hoặc chụp ảnh trang phục để mặc (Áo, Quần, Váy, Giày)!',
+            uri,
+            isTransparent: false,
+          };
+        }
         return {
           success: false,
-          isClothing: false,
-          rejectionReason:
+          isClothing: true,
+          isFallback: true,
+          errorMessage:
             res.rejection_reason ||
             res.message ||
-            'Vui lòng chọn hoặc chụp ảnh trang phục để mặc (Áo, Quần, Váy, Giày)!',
+            'Không tách rõ được trang phục. Hãy giữ ảnh gốc hoặc chụp trên nền tương phản hơn.',
           uri,
           isTransparent: false,
+          color: res.color,
+          category: res.category,
+          name: res.name,
+          formality: res.formality,
+          contexts: res.contexts,
         };
       }
 

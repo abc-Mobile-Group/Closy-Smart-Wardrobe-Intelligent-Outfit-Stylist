@@ -277,13 +277,29 @@ export default function OutfitDetailScreen() {
           )}
         </View>
 
-        {/* Palette Note */}
+        {/* Style Note */}
         <View style={styles.paletteBox}>
           <Ionicons name="color-palette-outline" size={18} color={colors.primary} />
           <Text style={styles.paletteText}>
-            {harmonyBadge
-              ? `Đánh giá phối màu: ${harmonyBadge} theo quy tắc Color Harmony HSL.`
-              : 'Phối màu thời trang thông minh theo quy tắc toán học Color Harmony HSL.'}
+            {(() => {
+              const b = (harmonyBadge || '').toLowerCase();
+              if (b.includes('hài hòa') || b.includes('trung tính')) {
+                return 'Tông màu hài hòa, thanh lịch và rất dễ mặc trong nhiều hoàn cảnh.';
+              }
+              if (b.includes('cùng tông') || b.includes('tone')) {
+                return 'Các món đồng điệu về sắc thái, tạo tổng thể gọn gàng và tinh tế.';
+              }
+              if (b.includes('nổi bật') || b.includes('tương phản')) {
+                return 'Phối màu có điểm nhấn nổi bật, mang lại vẻ ngoài trẻ trung và thu hút.';
+              }
+              if (b.includes('thanh lịch') || b.includes('đầm')) {
+                return 'Thiết kế liền thân gọn gàng, chỉ cần phối thêm đôi giày hợp tông là đủ nổi bật.';
+              }
+              if (b.includes('chưa cân đối') || b.includes('khó phối')) {
+                return 'Màu sắc có độ tương phản mạnh — bạn có thể thử đổi 1 món để tổng thể dịu mắt hơn.';
+              }
+              return 'Tổng thể màu sắc cân đối, tự nhiên và dễ ứng dụng hằng ngày.';
+            })()}
           </Text>
         </View>
 

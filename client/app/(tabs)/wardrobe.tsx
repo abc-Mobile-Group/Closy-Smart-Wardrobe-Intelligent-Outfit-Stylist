@@ -199,7 +199,7 @@ export default function WardrobeScreen() {
                   }
                 }}
               >
-                <Image source={item.image} style={styles.itemImage} resizeMode="cover" />
+                <Image source={item.image} style={styles.itemImage} resizeMode="contain" />
                 <Text style={styles.itemName} numberOfLines={1}>
                   {item.name}
                 </Text>
@@ -351,7 +351,9 @@ const styles = StyleSheet.create({
     width: '100%',
     aspectRatio: 1,
     borderRadius: radius.md,
-    backgroundColor: '#EAE6E1',
+    backgroundColor: '#F8FAFC',
+    borderWidth: 1,
+    borderColor: colors.border,
   },
   itemName: { fontSize: 12, fontWeight: '700', color: colors.text, marginTop: 2 },
   itemMeta: { fontSize: 10, color: colors.textMuted },

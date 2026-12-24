@@ -1,6 +1,6 @@
 # 06. Tình trạng dự án và nợ kỹ thuật
 
-> Cập nhật: 12/2026. Chưa chạy lại bộ test sau khi gỡ tài khoản; hãy chạy `npx tsc --noEmit && npm test` (client) và `pytest -q` (server) rồi ghi số liệu mới vào đây.
+> Cập nhật: **24/12/2026**. Đã chạy lại kiểm thử tự động: client **`tsc --noEmit` 0 lỗi**, **Jest 6/6 suites (36/36 pass)**; server **`pytest` 29/29 pass**; backend đang chạy ổn định trên AWS EC2 (`https://18-140-163-157.sslip.io`).
 
 ## 1. Tình trạng theo module
 
@@ -9,7 +9,7 @@
 | Tài khoản / đăng nhập | ➖ | **Đã gỡ** (chế độ khách), xem `DECISIONS.md` mục 1 |
 | Hồ sơ cục bộ (tên hiển thị) | ✅ | Lưu trong SecureStore/localStorage |
 | Tủ đồ: thêm / xem / sửa / xóa món | ✅ | Xóa món xóa luôn file ảnh |
-| Tách nền, lấy màu, nhận diện loại đồ | 🟡 | Đã đổi sang `isnet-general-use` + dọn mảnh vụn; **chưa đo chất lượng trên ảnh thật**. Cần model rembg; Ollama tùy chọn |
+| Tách nền, lấy màu, nhận diện loại đồ | ✅ | Đã chuyển về `u2net` + `keep_main_blobs` + **Gemini Vision (`gemini-3.5-flash-lite`)** chạy song song; pass 7/7 ảnh seed (`2.59s–5.09s`), từ chối đúng ảnh không phải đồ |
 | Banner khi tách nền lỗi (dùng ảnh gốc / thử lại) | 🟡 | Có code, **chưa kiểm chứng trên máy thật** |
 | Engine gợi ý + lý do | ✅ | Local-first, có test; trọng số chưa hiệu chỉnh bằng dữ liệu thật |
 | Khóa / Đổi món | ✅ | Có test |
@@ -24,7 +24,7 @@
 | Like / Dislike học gu | ❌ | Nút có, chỉ đổi màu, không lưu |
 | Sao lưu / đồng bộ tủ đồ | ❌ | Đổi máy là mất dữ liệu |
 | Thông báo nhắc sự kiện | ❌ | Chỉ có thiết kế: [Design-Notifications.md](Design-Notifications.md) |
-| Đo thời gian tách nền chính thức | ❌ | [Benchmark.md](Benchmark.md) còn trống |
+| Đo thời gian tách nền chính thức | 🟡 | Đã đo trên AWS EC2 `t3.medium` với 7 ảnh seed trong [Benchmark.md](Benchmark.md); cần bổ sung thêm 15–20 ảnh chụp thực tế |
 
 ## 2. Lỗi / thiếu sót đã biết (nợ kỹ thuật)
 
@@ -57,7 +57,10 @@
 | 23 | P3 | Các test server về auth/`/me`/`/outfit/suggest` còn sót sau khi gỡ tài khoản | `server/tests/` | Xóa hoặc sửa, bỏ header `Authorization` |
 | 24 | P2 | Chất lượng tách nền chưa được đánh giá có hệ thống (chỉ thử vài ảnh); ảnh chụp trên người dính tóc/da và làm sai màu chủ đạo | `server/main.py` | Chụp bộ ảnh mẫu 15–20 món, so `u2net` / `isnet-general-use` / `birefnet-general-lite`; thêm gợi ý chụp trải phẳng trên `add-item.tsx`; thêm nút "Dùng ảnh gốc" cả khi tách thành công |
 
-**Đã xử lý** (so với bản trước): banner tách nền lỗi, ẩn thẻ thời tiết khi không có dữ liệu thật, xin quyền camera/vị trí theo ngữ cảnh, toast sau khi lưu món, thông báo thiếu danh mục cụ thể, dòng cứng trong Hồ sơ, màn vào mặc định, nút "Quên mật khẩu", endpoint `/outfit/suggest`, rate-limit đăng nhập, kiểm tra `JWT_SECRET`, thông báo hết phiên. Hai nhóm sau cùng không còn nghĩa vì không còn tài khoản.
+**Đã xử lý** (cập nhật 24/12/2026):
+- Backend/AI: nâng cấp **Gemini Vision (`gemini-3.5-flash-lite`, `thinkingLevel=minimal`, chạy song song)**, chuyển tách nền về **`u2net`**, khử ám nâu (`decontaminate=False`), lấp lỗ nhỏ & retry tương phản, sửa phân loại màu `navy`/xanh đậm (tránh nhầm sang đen), chuyển `@app.on_event("startup")` sang `lifespan` (#21), thêm cache model CI (#22), dọn test auth cũ & mở rộng lên `29/29 pytest` (#23).
+- Client: sửa `wardrobeStore.loadItems` so sánh `wear_count` (#4), sửa `ImageService.compressAndResize` theo cạnh dài `900px` không phóng to ảnh nhỏ trên web (#6), giữ metadata Gemini khi fallback ảnh gốc, khôi phục thanh đáy **5 tab theo Figma** (`+ Thêm món đồ` ở giữa, nút `Thống kê` ở màn `Lịch sử`), thu gọn bảng màu & đổi câu chữ nhận xét phối đồ tự nhiên.
+- Các mục trước đó: banner tách nền lỗi, ẩn thẻ thời tiết khi không có dữ liệu thật, xin quyền camera/vị trí theo ngữ cảnh, toast sau khi lưu món, thông báo thiếu danh mục cụ thể, dòng cứng trong Hồ sơ, màn vào mặc định, nút "Quên mật khẩu".
 
 ## 3. Việc dễ làm cho người mới (làm quen code)
 

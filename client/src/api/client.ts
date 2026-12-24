@@ -1,4 +1,5 @@
-export const API_URL = (process.env.EXPO_PUBLIC_API_URL ?? '').replace(/\/$/, '');
+const DEFAULT_API_URL = 'https://18-140-163-157.sslip.io';
+export const API_URL = (process.env.EXPO_PUBLIC_API_URL || DEFAULT_API_URL).replace(/\/$/, '');
 
 export class ApiError extends Error {
   constructor(public status: number, message: string) {

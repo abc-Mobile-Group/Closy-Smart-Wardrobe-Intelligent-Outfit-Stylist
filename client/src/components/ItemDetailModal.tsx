@@ -78,6 +78,7 @@ export default function ItemDetailModal({
   const [formality, setFormality] = useState<Formality>(3);
   const [contexts, setContexts] = useState<string[]>([]);
   const [isSaving, setIsSaving] = useState(false);
+  const [showColors, setShowColors] = useState(false);
 
   useEffect(() => {
     if (item) {
@@ -88,6 +89,7 @@ export default function ItemDetailModal({
       setFormality((item.formality as Formality) || 3);
       setContexts(item.contexts ? item.contexts.split(',').filter(Boolean) : []);
       setIsEditing(false);
+      setShowColors(false);
     }
   }, [item]);
 
@@ -215,55 +217,90 @@ export default function ItemDetailModal({
                   })}
                 </View>
 
-                {/* Màu sắc */}
-                <Text style={styles.label}>Màu sắc ({colorName})</Text>
-                <View style={styles.colorPaletteRow}>
-                  {COLOR_PALETTE.map((c) => {
-                    const active =
-                      colorHex.toLowerCase() === c.hex.toLowerCase() ||
-                      colorName.toLowerCase() === c.name.toLowerCase();
-                    return (
-                      <Pressable
-                        key={c.id}
-                        style={[
-                          styles.colorCircle,
-                          { backgroundColor: c.hex },
-                          c.border ? { borderWidth: 1, borderColor: c.border } : null,
-                          active && styles.colorCircleActive,
-                        ]}
-                        onPress={() => {
-                          const oldColor = colorName;
-                          setColorHex(c.hex);
-                          setColorName(c.name);
-                          if (oldColor && name.toLowerCase().includes(oldColor.toLowerCase())) {
-                            setName((prev) =>
-                              prev.replace(new RegExp(oldColor, 'i'), c.name.toLowerCase()),
-                            );
-                          } else if (/cam/i.test(name)) {
-                            setName((prev) => prev.replace(/cam/i, c.name.toLowerCase()));
-                          } else {
-                            for (const pal of COLOR_PALETTE) {
-                              if (name.toLowerCase().includes(pal.name.toLowerCase())) {
-                                setName((prev) =>
-                                  prev.replace(new RegExp(pal.name, 'i'), c.name.toLowerCase()),
-                                );
-                                break;
+                {/* Màu sắc (thu gọn) */}
+                <Pressable
+                  style={styles.colorToggleRow}
+                  onPress={() => setShowColors((prev) => !prev)}
+                  accessibilityRole="button"
+                  accessibilityState={{ expanded: showColors }}
+                >
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
+                    <View
+                      style={[
+                        styles.colorPreviewDot,
+                        { backgroundColor: colorHex || '#FFFFFF' },
+                      ]}
+                    />
+                    <View>
+                      <Text style={{ fontSize: 12, fontWeight: '600', color: colors.textMuted }}>
+                        Màu chính
+                      </Text>
+                      <Text style={{ fontSize: 14, fontWeight: '700', color: colors.text }}>
+                        {colorName || 'Chưa chọn'}
+                      </Text>
+                    </View>
+                  </View>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                    <Text style={{ fontSize: 13, fontWeight: '700', color: colors.primary }}>
+                      {showColors ? 'Thu gọn' : 'Đổi màu'}
+                    </Text>
+                    <Ionicons
+                      name={showColors ? 'chevron-up' : 'chevron-down'}
+                      size={16}
+                      color={colors.primary}
+                    />
+                  </View>
+                </Pressable>
+                {showColors && (
+                  <View style={styles.colorPaletteRow}>
+                    {COLOR_PALETTE.map((c) => {
+                      const active =
+                        colorHex.toLowerCase() === c.hex.toLowerCase() ||
+                        colorName.toLowerCase() === c.name.toLowerCase();
+                      return (
+                        <Pressable
+                          key={c.id}
+                          style={[
+                            styles.colorCircle,
+                            { backgroundColor: c.hex },
+                            c.border ? { borderWidth: 1, borderColor: c.border } : null,
+                            active && styles.colorCircleActive,
+                          ]}
+                          onPress={() => {
+                            const oldColor = colorName;
+                            setColorHex(c.hex);
+                            setColorName(c.name);
+                            setShowColors(false);
+                            if (oldColor && name.toLowerCase().includes(oldColor.toLowerCase())) {
+                              setName((prev) =>
+                                prev.replace(new RegExp(oldColor, 'i'), c.name.toLowerCase()),
+                              );
+                            } else if (/cam/i.test(name)) {
+                              setName((prev) => prev.replace(/cam/i, c.name.toLowerCase()));
+                            } else {
+                              for (const pal of COLOR_PALETTE) {
+                                if (name.toLowerCase().includes(pal.name.toLowerCase())) {
+                                  setName((prev) =>
+                                    prev.replace(new RegExp(pal.name, 'i'), c.name.toLowerCase()),
+                                  );
+                                  break;
+                                }
                               }
                             }
-                          }
-                        }}
-                      >
-                        {active && (
-                          <Ionicons
-                            name="checkmark"
-                            size={16}
-                            color={c.id === 'white' || c.id === 'cream' ? colors.primary : '#FFFFFF'}
-                          />
-                        )}
-                      </Pressable>
-                    );
-                  })}
-                </View>
+                          }}
+                        >
+                          {active && (
+                            <Ionicons
+                              name="checkmark"
+                              size={16}
+                              color={c.id === 'white' || c.id === 'cream' ? colors.primary : '#FFFFFF'}
+                            />
+                          )}
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                )}
 
                 {/* Độ lịch sự */}
                 <Text style={styles.label}>Độ lịch sự</Text>
@@ -583,6 +620,25 @@ const styles = StyleSheet.create({
   editSection: {
     gap: spacing.sm,
     paddingBottom: spacing.lg,
+  },
+  colorToggleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: colors.bgSubtle,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: radius.md,
+    paddingHorizontal: spacing.md,
+    paddingVertical: 10,
+    marginTop: spacing.xs,
+  },
+  colorPreviewDot: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
   },
   label: {
     fontSize: 14,

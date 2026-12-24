@@ -48,7 +48,7 @@ _PRESET_DEFS: List[Tuple[str, str, str, List[str]]] = [
     ("sky", "Xanh da trời", "#4FB2F0", ["xanh da trời", "xanh nhạt", "xanh baby", "sky blue", "light blue"]),
     ("blue", "Xanh dương", "#2196F3", ["xanh dương", "xanh biển", "xanh cobalt", "blue", "xanh"]),
     ("denim", "Xanh jeans", "#5B7FA6", ["xanh jeans", "xanh denim", "denim", "jeans xanh"]),
-    ("navy", "Xanh đậm", "#243A63", ["xanh đậm", "xanh đen", "xanh thẫm", "xanh than", "xanh tím than", "navy", "indigo"]),
+    ("navy", "Xanh đậm", "#243A63", ["xanh đậm", "jeans xanh đậm", "xanh đen", "xanh thẫm", "xanh than", "xanh tím than", "navy", "indigo"]),
     ("mint", "Xanh bạc hà", "#A8D5BA", ["xanh bạc hà", "xanh mint", "mint", "xanh pastel"]),
     ("green", "Xanh lá", "#43A047", ["xanh lá", "xanh lá cây", "xanh lục", "green"]),
     ("olive", "Ô liu", "#636F4E", ["ô liu", "olive", "xanh rêu", "rêu", "xanh quân đội"]),
@@ -112,7 +112,7 @@ def color_distance(rgb1: Tuple[int, int, int], rgb2: Tuple[int, int, int]) -> fl
 def match_closest_preset(r: int, g: int, b: int) -> Dict[str, Any]:
     """Màu gần nhất trong bảng 26 màu: gom nhóm trung tính theo độ sáng, còn lại lấy gần nhất theo Redmean."""
     h, s, l = rgb_to_hsl(r, g, b)
-    if l <= 14:
+    if l <= 8 or (l <= 16 and s <= 18):
         return PRESET_BY_ID["black"]
     if s <= 12:  # xám các mức
         if l >= 90:
@@ -126,7 +126,13 @@ def match_closest_preset(r: int, g: int, b: int) -> Dict[str, Any]:
         return PRESET_BY_ID["black"]
     if l >= 94 and s <= 30:
         return PRESET_BY_ID["white"]
-    return min(APP_COLOR_PRESETS, key=lambda p: color_distance((r, g, b), p["rgb"]))
+    # Nếu pixel có sắc rõ (S >= 22), chỉ so với các màu có sắc (tránh quần jeans xanh đậm/đỏ đô bị ép về Đen/Xám)
+    candidates = APP_COLOR_PRESETS
+    if s >= 22:
+        chromatic = [p for p in APP_COLOR_PRESETS if p["id"] not in {"black", "white", "light-gray", "gray", "charcoal"}]
+        if chromatic:
+            candidates = chromatic
+    return min(candidates, key=lambda p: color_distance((r, g, b), p["rgb"]))
 
 
 def get_vietnamese_color_name(h: int, s: int, l: int, r: int, g: int, b: int) -> str:
@@ -193,7 +199,10 @@ def extract_colors_from_rgba(
         image = image.convert("RGBA")
 
     arr = np.array(image)
-    opaque_pixels = arr[arr[:, :, 3] > 128, :3]
+    # Ưu tiên pixel chắc chắn để không bị viền mờ/bóng đổ làm lệch màu chủ đạo
+    opaque_pixels = arr[arr[:, :, 3] > 200, :3]
+    if len(opaque_pixels) < 50:
+        opaque_pixels = arr[arr[:, :, 3] > 128, :3]
 
     white = PRESET_BY_ID["white"]
     if len(opaque_pixels) < 50:

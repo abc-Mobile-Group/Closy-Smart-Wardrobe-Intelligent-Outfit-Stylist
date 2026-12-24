@@ -38,7 +38,7 @@ const toSuggested = (
   context,
   type: s.type || 'two_piece',
   harmonyScore: s.harmonyScore ?? 3,
-  harmonyBadge: s.harmonyBadge || '+3 Phối đẹp',
+  harmonyBadge: s.harmonyBadge || 'Phối đẹp',
   harmonyTitle: s.reasons[0] || 'Phối màu thông minh',
   weatherAdvice: weather.recommendationAdvice,
   reasons: s.reasons,

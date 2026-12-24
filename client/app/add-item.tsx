@@ -16,10 +16,10 @@ import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors, radius, spacing } from '../src/constants/theme';
-import { COLOR_PALETTE, MAX_EXTRA_COLORS, PATTERNS, PaletteColor } from '../src/constants/colors';
+import { COLOR_PALETTE, PaletteColor } from '../src/constants/colors';
 import { clampFormality } from '../src/constants/formality';
 import { ImageService, ProcessImageResult } from '../src/services/ImageService';
-import { Category, Formality, Pattern } from '../src/types/item';
+import { Category, Formality } from '../src/types/item';
 import { useWardrobeStore } from '../src/store/wardrobeStore';
 import InlineBanner from '../src/components/InlineBanner';
 import PermissionPrompt from '../src/components/PermissionPrompt';
@@ -83,8 +83,6 @@ export default function AddItemScreen() {
   const [formality, setFormality] = useState<Formality>(3);
   const [selectedContexts, setSelectedContexts] = useState<string[]>(['Đi học', 'Đi làm']);
   const [selectedColorId, setSelectedColorId] = useState('white');
-  const [pattern, setPattern] = useState<Pattern>('solid');
-  const [extraColorIds, setExtraColorIds] = useState<string[]>([]);
 
   const [isSaving, setIsSaving] = useState(false);
   const [showCameraPrompt, setShowCameraPrompt] = useState(false);
@@ -116,7 +114,6 @@ export default function AddItemScreen() {
   /** Đổi màu chính và đồng bộ tên gợi ý */
   const handleColorChange = (newColor: PaletteColor) => {
     setSelectedColorId(newColor.id);
-    setExtraColorIds((prev) => prev.filter((id) => id !== newColor.id));
     const fallback = `${category} ${newColor.name.toLowerCase()}`;
     if (!itemName.trim()) {
       setItemName(fallback);
@@ -125,32 +122,10 @@ export default function AddItemScreen() {
     setItemName(swapColorWord(itemName, newColor.name, activeColor.name) ?? fallback);
   };
 
-  const handlePatternChange = (p: Pattern) => {
-    setPattern(p);
-    if (p === 'solid') setExtraColorIds([]);
-  };
-
-  const toggleExtraColor = (c: PaletteColor) =>
-    setExtraColorIds((prev) =>
-      prev.includes(c.id)
-        ? prev.filter((id) => id !== c.id)
-        : c.id === selectedColorId || prev.length >= MAX_EXTRA_COLORS
-          ? prev
-          : [...prev, c.id],
-    );
-
-  /** Điền màu chính, màu phụ và họa tiết do server nhận diện */
+  /** Điền màu chính do server nhận diện */
   const applyDetectedColor = (result: ProcessImageResult) => {
     const main = COLOR_PALETTE.find((c) => c.id === result.color?.closest_palette_id);
     if (main) setSelectedColorId(main.id);
-    const extras = (result.extraColors ?? [])
-      .map((e) => e.closest_palette_id)
-      .filter((id) => id !== main?.id && COLOR_PALETTE.some((c) => c.id === id))
-      .slice(0, MAX_EXTRA_COLORS);
-    setExtraColorIds(extras);
-    setPattern(
-      PATTERNS.find((p) => p.id === result.pattern)?.id ?? (extras.length ? 'print' : 'solid'),
-    );
   };
 
   /** Điền loại, tên, độ lịch sự, dịp mặc do AI gợi ý */
@@ -321,10 +296,8 @@ export default function AddItemScreen() {
         color_l: activeColor.l,
         color_hex: activeColor.hex,
         color_name: activeColor.name,
-        pattern,
-        extra_colors: extraColorIds
-          .map((id) => COLOR_PALETTE.find((c) => c.id === id)?.hex)
-          .filter(Boolean) as string[],
+        pattern: 'solid',
+        extra_colors: [],
         formality,
         contexts: selectedContexts.length > 0 ? selectedContexts : ['Mọi dịp'],
       });
@@ -347,7 +320,7 @@ export default function AddItemScreen() {
         </Pressable>
         <View style={styles.headerTitleGroup}>
           <Text style={styles.headerTitle}>Thêm món đồ</Text>
-          <Text style={styles.headerSubtitle}>Tối đa 4 chạm · Tự động tách nền & lưu SQLite</Text>
+          <Text style={styles.headerSubtitle}>Chọn ảnh, Closy tự động tách nền & gợi ý màu</Text>
         </View>
       </View>
 
@@ -559,15 +532,11 @@ export default function AddItemScreen() {
           </View>
         </View>
 
-        {/* Màu sắc: màu chính, họa tiết, màu phụ */}
+        {/* Màu sắc (thu gọn, bấm "Đổi màu" để mở rộng) */}
         <View style={styles.section}>
           <ColorPicker
             selectedId={selectedColorId}
             onSelect={handleColorChange}
-            pattern={pattern}
-            onPatternChange={handlePatternChange}
-            extraIds={extraColorIds}
-            onToggleExtra={toggleExtraColor}
           />
         </View>
 
@@ -575,7 +544,7 @@ export default function AddItemScreen() {
         <View style={styles.infoAlert}>
           <Ionicons name="save-outline" size={18} color={colors.primary} />
           <Text style={styles.infoAlertText}>
-            Dữ liệu trang phục được lưu trữ vĩnh viễn trong SQLite nội bộ thiết bị của bạn.
+            Tủ đồ được lưu riêng tư ngay trên thiết bị của bạn.
           </Text>
         </View>
       </ScrollView>

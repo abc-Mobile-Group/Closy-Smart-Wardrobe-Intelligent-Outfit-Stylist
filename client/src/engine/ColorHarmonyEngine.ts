@@ -61,7 +61,7 @@ export class ColorHarmonyEngine {
         isFirstNeutral: isNeutral1,
         isSecondNeutral: isNeutral2,
         title: 'Trung tính an toàn',
-        badgeText: '+3 Trung tính',
+        badgeText: 'Hài hòa',
         description: 'Màu trung tính giúp tổng thể hài hòa, thanh lịch và tôn vinh trang phục đi kèm.',
       };
     }
@@ -73,8 +73,8 @@ export class ColorHarmonyEngine {
         hueDistance,
         isFirstNeutral: false,
         isSecondNeutral: false,
-        title: 'Tương đồng sắc thái (Tone sur tone)',
-        badgeText: '+3 Tone sur tone',
+        title: 'Đồng điệu sắc thái',
+        badgeText: 'Cùng tông',
         description: 'Các tông màu liền kề trên vòng tròn màu tạo cảm giác liền mạch, tinh tế và cao ráo.',
       };
     }
@@ -87,7 +87,7 @@ export class ColorHarmonyEngine {
         isFirstNeutral: false,
         isSecondNeutral: false,
         title: 'Tương phản bổ sung',
-        badgeText: '+2 Tương phản',
+        badgeText: 'Nổi bật',
         description: 'Sự đối lập màu sắc tạo điểm nhấn thị giác mạnh mẽ, trẻ trung và cá tính.',
       };
     }
@@ -99,7 +99,7 @@ export class ColorHarmonyEngine {
       isFirstNeutral: false,
       isSecondNeutral: false,
       title: 'Xung đột chói gắt',
-      badgeText: '-2 Khó phối',
+      badgeText: 'Chưa cân đối',
       description: 'Hai màu sắc có góc lệch chênh vênh, dễ gây cảm giác rối mắt nếu không có phụ kiện tiết chế.',
     };
   }
@@ -133,7 +133,7 @@ export class ColorHarmonyEngine {
         score: 0,
         harmonyType: 'busy',
         title: 'Hai món nhiều màu, dễ rối mắt',
-        badgeText: '0 Nhiều họa tiết',
+        badgeText: 'Nhiều chi tiết',
         description: 'Nên phối món nhiều màu hoặc họa tiết với một món trơn để bộ đồ không bị rối.',
       };
     }

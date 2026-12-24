@@ -1,15 +1,16 @@
 # Deploy Closy Backend/AI lên AWS EC2 (HTTPS cố định miễn phí)
 
-> Hướng dẫn này giúp chạy backend `FastAPI + rembg + K-Means` (và tùy chọn `Ollama Gemma 4`) **24/7, độc lập hoàn toàn với máy dev cá nhân**, có **HTTPS tự động qua Caddy** mà **không cần mua domain riêng** (dùng `sslip.io` hoặc `duckdns.org`).
+> Hướng dẫn này giúp chạy backend `FastAPI + rembg (u2net) + K-Means + Gemini Vision` (và tùy chọn `Ollama Gemma 4`) **24/7, độc lập hoàn toàn với máy dev cá nhân**, có **HTTPS tự động qua Caddy** mà **không cần mua domain riêng** (dùng `sslip.io` hoặc `duckdns.org`).
 
 ## 1. Chọn cấu hình EC2
 
 | Chế độ | Instance gợi ý | RAM / Disk | Phù hợp khi |
 | :--- | :--- | :--- | :--- |
-| **Tiết kiệm (khuyến nghị)** | `t3.small` (kèm swap 2GB) hoặc `t3.medium` | 2–4 GB RAM / 20–30 GB gp3 | Chạy `rembg` (`isnet-general-use`) + K-Means + phân loại hình học Heuristic (`OLLAMA_ENABLED=false`) |
+| **Tiết kiệm (khuyến nghị)** | `t3.medium` (hoặc `t3.small` kèm swap 2GB) | 2–4 GB RAM / 20–30 GB gp3 | Chạy `rembg (u2net)` + `K-Means (26 màu)` + **Gemini Vision (`gemini-3.5-flash-lite`)** chạy song song (`OLLAMA_ENABLED=false`, ~2.6–5s/ảnh không cần GPU) |
 | **Bật thêm Ollama Gemma 4** | `t3.xlarge` (CPU) hoặc `g4dn.xlarge` (GPU) | ≥ 16 GB RAM / 50 GB gp3 | Muốn chạy luôn `gemma4:e4b` trên EC2 (`--profile ollama`, `OLLAMA_ENABLED=true`) |
 
 > Lưu ý: Backend hiện là **stateless** (không còn SQLite/JWT/Auth), nên không cần RDS hay EBS backup phức tạp.
+> Endpoint production hiện đang chạy mẫu: **`https://18-140-163-157.sslip.io`**.
 
 ## 2. Tạo EC2 & Mở mạng trên AWS Console
 
@@ -46,6 +47,19 @@ Script sẽ tự động:
 4. Build image `server/` và khởi động `api` + `caddy` HTTPS.
 5. Kiểm tra `https://<API_DOMAIN>/health`.
 
+> Cấu hình **Gemini Vision API** (khuyến nghị để nhận diện tên, danh mục, màu sắc, độ lịch sự, dịp mặc và từ chối ảnh không phải trang phục):
+> 1. Thêm vào `deploy/aws/.env` (tuyệt đối **không commit** `.env`):
+>    ```env
+>    REMBG_MODEL=u2net
+>    GEMINI_API_KEY=<key-tu-google-ai-studio>
+>    GEMINI_MODEL=gemini-3.5-flash-lite
+>    GEMINI_TIMEOUT=12
+>    ```
+> 2. Khởi động lại container API:
+>    ```bash
+>    docker compose -f deploy/aws/docker-compose.prod.yml up -d --build api
+>    ```
+>
 > Nếu muốn **bật thêm Ollama** (chỉ trên EC2 RAM ≥ 16GB / GPU):
 > 1. Sửa `OLLAMA_ENABLED=true` trong `deploy/aws/.env`.
 > 2. Chạy:
