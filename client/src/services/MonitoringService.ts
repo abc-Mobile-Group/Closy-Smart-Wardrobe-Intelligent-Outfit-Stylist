@@ -1,7 +1,7 @@
 import { Platform } from 'react-native';
 import { API_URL } from '../api/client';
 
-const APP_VERSION = '1.0.0';
+const APP_VERSION = '1.0.1';
 const SEND_TIMEOUT_MS = 5000;
 
 export type SentryDsnParts = {

@@ -91,6 +91,11 @@
 }
 ```
 
+**Kiểm chứng Sentry.io (Lớp 2 — Crash/Error Reporting):**
+- **Tổ chức / Project Sentry:** `hcmut-4bs` / `react-native-3l` (`EXPO_PUBLIC_SENTRY_DSN` được gắn qua GitHub Actions Secret & `client/.env`, không hardcode trong mã nguồn).
+- **Trạng thái live (2026-12-24):** đã gửi sự kiện smoke-test bằng đúng định dạng payload của `MonitoringService.ts` tới Sentry Store API → **HTTP `200`**, Event ID **`5d5d7f0f9c5c460c81a9f49a9967d16a`**.
+- **Bản phát hành APK `v1.0.1` (`versionCode: 2`):** đã nhúng sẵn `EXPO_PUBLIC_SENTRY_DSN` qua GitHub Actions Secret khi build.
+
 **Phân tích ban đầu:**
 - Pipeline thu thập sự kiện và tổng hợp chỉ số hoạt động ổn định 24/7 trên AWS EC2 (dữ liệu lưu trên volume Docker `aws_telemetry_data`, không mất khi restart container).
 - Trong phiên smoke-test, luồng chính từ `app_open` → `item_add_started` → `image_process_success` (`2840 ms`) → `item_add_completed` → `outfit_suggested` → `outfit_confirmed_wear` hoàn tất 100%, `0` lỗi crash/API.

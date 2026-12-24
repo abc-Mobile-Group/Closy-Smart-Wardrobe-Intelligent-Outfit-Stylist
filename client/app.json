@@ -2,7 +2,7 @@
   "expo": {
     "name": "Closy",
     "slug": "closy",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "scheme": "closy",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
@@ -15,7 +15,7 @@
     },
     "android": {
       "package": "com.nhom.closy",
-      "versionCode": 1,
+      "versionCode": 2,
       "backgroundColor": "#FDFBF7",
       "adaptiveIcon": {
         "foregroundImage": "./assets/icon.png",
