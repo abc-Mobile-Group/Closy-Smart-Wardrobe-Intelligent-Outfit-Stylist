@@ -11,7 +11,7 @@
     "splash": {
       "image": "./assets/splash.png",
       "resizeMode": "contain",
-      "backgroundColor": "#FDFBF7"
+      "backgroundColor": "#FFFFFF"
     },
     "android": {
       "package": "com.nhom.closy",
@@ -19,7 +19,7 @@
       "backgroundColor": "#FDFBF7",
       "adaptiveIcon": {
         "foregroundImage": "./assets/icon.png",
-        "backgroundColor": "#FDFBF7"
+        "backgroundColor": "#FFFFFF"
       }
     },
     "plugins": [
