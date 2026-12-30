@@ -100,6 +100,12 @@ export class HistoryService {
     });
   }
 
+  /** Các bản ghi từ ngày `from` (YYYY-MM-DD) đến nay. */
+  static async getSince(from: string): Promise<HistoryEntry[]> {
+    const db = await getDb();
+    return db.getAllAsync<HistoryEntry>('SELECT * FROM history WHERE worn_date >= ? ORDER BY worn_date', [from]);
+  }
+
   /** Các bản ghi trong tháng (month: 0-11), mới nhất trước. */
   static async getMonth(year: number, month: number): Promise<HistoryEntry[]> {
     const db = await getDb();

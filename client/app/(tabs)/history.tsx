@@ -7,6 +7,7 @@ import { colors, radius, spacing } from '../../src/constants/theme';
 import { useAuthStore } from '../../src/store/authStore';
 import { useWardrobeStore } from '../../src/store/wardrobeStore';
 import { HistoryEntry, HistoryService } from '../../src/services/HistoryService';
+import WearOverviewModal from '../../src/components/WearOverviewModal';
 import { toDateKey } from '../../src/utils/date';
 
 const DAYS_OF_WEEK = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
@@ -17,6 +18,7 @@ export default function HistoryScreen() {
   const { email, name, openProfile } = useAuthStore();
   const { items } = useWardrobeStore();
   const [showBanner, setShowBanner] = useState(saved === '1');
+  const [showStats, setShowStats] = useState(false);
   const todayKey = toDateKey();
   const [cursor, setCursor] = useState(() => {
     const n = new Date();
@@ -74,7 +76,7 @@ export default function HistoryScreen() {
           <View style={styles.headerRight}>
             <Pressable
               style={styles.statsBtn}
-              onPress={() => router.push('/(tabs)/insights')}
+              onPress={() => setShowStats(true)}
               accessibilityRole="button"
               accessibilityLabel="Xem thống kê tủ đồ"
             >
@@ -186,6 +188,11 @@ export default function HistoryScreen() {
           )}
         </View>
       </ScrollView>
+      <WearOverviewModal
+        visible={showStats}
+        items={items}
+        onClose={() => setShowStats(false)}
+      />
     </SafeAreaView>
   );
 }
