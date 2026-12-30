@@ -15,7 +15,7 @@
 - **Gợi ý phối đồ & Điều chỉnh trên máy (hoạt động cả offline):** Chấm điểm theo bảng 26 màu (`ColorHarmonyEngine`), độ lịch sự, bối cảnh (`Đi học`, `Đi làm`, `Đi chơi`, `Hẹn hò`), thời tiết (Open-Meteo theo GPS, cache 20 phút, ẩn khi không cấp quyền), và nhắc đồ lâu chưa mặc.
 - **Lịch sử mặc & Thống kê tủ đồ:** Xác nhận mặc không bị đếm lặp trong cùng 1 ngày (`HistoryService.confirmWear`), lịch tháng, danh sách đồ ít dùng, cảnh báo thiếu danh mục và sự kiện quan trọng.
 - **Thanh điều hướng 5 tab đúng Figma:** `Hôm nay` | `Tủ đồ` | `+ Thêm món đồ` | `Phối đồ` | `Lịch sử` (nút `Thống kê` đặt gọn ở header màn `Lịch sử`).
-- **Analytics & Crash Monitoring:** `ErrorBoundary` bắt crash toàn cục + `MonitoringService` gửi sự kiện/lỗi ẩn danh về endpoint backend `/telemetry/events` (tổng hợp tại `/telemetry/summary`) và tùy chọn chuyển tiếp sang **Sentry.io** khi cấu hình `EXPO_PUBLIC_SENTRY_DSN`.
+- **Analytics & Crash Monitoring:** `ErrorBoundary` bắt crash toàn cục + `MonitoringService` gửi sự kiện/lỗi ẩn danh về endpoint backend `/telemetry/events` (tổng hợp tại `/telemetry/summary`, cần khóa) và tùy chọn chuyển tiếp sang **Sentry.io** khi cấu hình `EXPO_PUBLIC_SENTRY_DSN`.
 
 ---
 

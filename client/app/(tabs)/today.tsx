@@ -18,9 +18,8 @@ import { useAuthStore } from '../../src/store/authStore';
 import { useWardrobeStore } from '../../src/store/wardrobeStore';
 import { WeatherData, WeatherService } from '../../src/services/WeatherService';
 import { eventOutfit, EventService, PlannedEvent } from '../../src/services/EventService';
-import { daysUntil } from '../../src/utils/eventDate';
+import { daysAgo, daysUntil } from '../../src/utils/eventDate';
 import { OutfitService, SuggestedOutfit } from '../../src/services/OutfitService';
-import { daysSince } from '../../src/utils/date';
 import NotificationBell from '../../src/components/NotificationBell';
 import OutfitSkeleton from '../../src/components/OutfitSkeleton';
 import PermissionPrompt from '../../src/components/PermissionPrompt';
@@ -186,7 +185,7 @@ export default function TodayScreen() {
     if (items.length === 0) return null;
     let best: { item: (typeof items)[number]; idleDays: number } | null = null;
     for (const item of items) {
-      const idleDays = item.last_worn ? daysSince(item.last_worn) : daysSince(item.created_at);
+      const idleDays = daysAgo(item.last_worn || item.created_at);
       const minDays = item.last_worn ? 7 : 14;
       if (idleDays === null || idleDays < minDays) continue;
       if (!best || idleDays > best.idleDays) {
@@ -445,6 +444,13 @@ export default function TodayScreen() {
                         {currentOutfit.items[2] && (
                           <Image
                             source={currentOutfit.items[2].image}
+                            style={styles.collageBottomLeft}
+                            resizeMode="contain"
+                          />
+                        )}
+                        {currentOutfit.items[3] && (
+                          <Image
+                            source={currentOutfit.items[3].image}
                             style={styles.collageBottomLeft}
                             resizeMode="contain"
                           />

@@ -19,7 +19,7 @@ import { colors, radius, spacing } from '../src/constants/theme';
 import { COLOR_PALETTE, PaletteColor } from '../src/constants/colors';
 import { clampFormality } from '../src/constants/formality';
 import { ImageService, ProcessImageResult } from '../src/services/ImageService';
-import { Category, Formality } from '../src/types/item';
+import { Category, Formality, Pattern } from '../src/types/item';
 import { useWardrobeStore } from '../src/store/wardrobeStore';
 import InlineBanner from '../src/components/InlineBanner';
 import PermissionPrompt from '../src/components/PermissionPrompt';
@@ -84,6 +84,8 @@ export default function AddItemScreen() {
   const [formality, setFormality] = useState<Formality>(3);
   const [selectedContexts, setSelectedContexts] = useState<string[]>(['Đi học', 'Đi làm']);
   const [selectedColorId, setSelectedColorId] = useState('white');
+  const [pattern, setPattern] = useState<Pattern>('solid');
+  const [extraColors, setExtraColors] = useState<string[]>([]);
 
   const [isSaving, setIsSaving] = useState(false);
   const [showCameraPrompt, setShowCameraPrompt] = useState(false);
@@ -115,6 +117,7 @@ export default function AddItemScreen() {
   /** Đổi màu chính và đồng bộ tên gợi ý */
   const handleColorChange = (newColor: PaletteColor) => {
     setSelectedColorId(newColor.id);
+    if (newColor.id !== selectedColorId) setExtraColors([]); // màu phụ đi theo màu chính cũ
     const fallback = `${category} ${newColor.name.toLowerCase()}`;
     if (!itemName.trim()) {
       setItemName(fallback);
@@ -132,6 +135,8 @@ export default function AddItemScreen() {
   /** Điền loại, tên, độ lịch sự, dịp mặc do AI gợi ý */
   const applyAiResult = (result: ProcessImageResult) => {
     applyDetectedColor(result);
+    setPattern(result.pattern ?? 'solid');
+    setExtraColors((result.extraColors ?? []).map((c) => c.hex));
 
     const cat = result.category || category;
     if (result.category) setCategory(result.category);
@@ -159,6 +164,8 @@ export default function AddItemScreen() {
     setProcessedUri(null);
     setCurrentImageUri(rawUri);
     setIsAiTransparent(false);
+    setPattern('solid');
+    setExtraColors([]);
     MonitoringService.trackEvent('item_add_started');
     try {
       const result = await ImageService.processClothingImage(rawUri);
@@ -298,8 +305,8 @@ export default function AddItemScreen() {
         color_l: activeColor.l,
         color_hex: activeColor.hex,
         color_name: activeColor.name,
-        pattern: 'solid',
-        extra_colors: [],
+        pattern,
+        extra_colors: extraColors,
         formality,
         contexts: selectedContexts.length > 0 ? selectedContexts : ['Mọi dịp'],
       });
@@ -580,7 +587,7 @@ export default function AddItemScreen() {
         visible={showCameraPrompt}
         icon="camera-outline"
         title="Cho Closy dùng máy ảnh?"
-        message="Closy cần máy ảnh để chụp trang phục của bạn. Ảnh chỉ được dùng để thêm vào tủ đồ."
+        message="Closy cần máy ảnh để chụp trang phục. Để tách nền và nhận diện, ảnh được gửi lên máy chủ của Closy và có thể được chuyển tiếp đến dịch vụ AI của bên thứ ba."
         confirmLabel="Tiếp tục"
         cancelLabel="Để sau"
         onConfirm={() => {

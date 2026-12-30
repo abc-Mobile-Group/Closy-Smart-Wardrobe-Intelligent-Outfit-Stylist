@@ -21,6 +21,8 @@ curl http://localhost:8000/health
 | `OLLAMA_HOST` / `OLLAMA_MODEL` | `http://host.docker.internal:11434` / `gemma4:e4b` |
 | `OLLAMA_TIMEOUT` | 10 giây |
 | `ALLOWED_ORIGINS` | `*` |
+| `TRUST_CF_CONNECTING_IP` | `false` (bật khi chạy sau Cloudflare tunnel) |
+| `TELEMETRY_SUMMARY_KEY` | rỗng (summary luôn trả 401) |
 | `TELEMETRY_LOG_PATH` | `server/.telemetry.jsonl` |
 
 Thứ tự nhận diện: Gemini → Ollama → đoán theo hình dạng.

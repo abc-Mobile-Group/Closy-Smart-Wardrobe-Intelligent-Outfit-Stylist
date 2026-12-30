@@ -74,3 +74,23 @@ def test_rate_limit_blocks_after_20_requests(monkeypatch):
         json={"image_base64": b64_data},
     )
     assert other_ip.status_code == 200
+
+
+def test_rate_limit_counts_separately_and_ignores_query(monkeypatch, tmp_path):
+    monkeypatch.setattr(main, "TELEMETRY_LOG_PATH", str(tmp_path / "e.jsonl"))
+    for _ in range(25):
+        assert client.post("/telemetry/events", json={"event": "app_open"}).status_code == 200
+    for _ in range(20):
+        assert client.post("/image/process?limit=999999", json={}).status_code == 400
+    assert client.post("/image/process?limit=999999", json={}).status_code == 429
+
+
+def test_cf_header_only_trusted_when_enabled(monkeypatch):
+    class Req:
+        headers = {"cf-connecting-ip": "9.9.9.9", "x-forwarded-for": "1.1.1.1"}
+        client = None
+
+    monkeypatch.setattr(main, "TRUST_CF_CONNECTING_IP", False)
+    assert main._client_ip(Req()) == "1.1.1.1"
+    monkeypatch.setattr(main, "TRUST_CF_CONNECTING_IP", True)
+    assert main._client_ip(Req()) == "9.9.9.9"

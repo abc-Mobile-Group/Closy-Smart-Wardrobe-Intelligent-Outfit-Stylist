@@ -37,3 +37,13 @@ describe('swapOutfit', () => {
     expect(outfitSignature(second)).not.toBe(outfitSignature(current));
   });
 });
+describe('swapOutfit với áo khoác', () => {
+  const jacket = (id: number) => ({ ...mk(id, 'Áo'), name: `Áo khoác ${id}` });
+  const list = [mk(1, 'Áo'), mk(2, 'Áo'), mk(4, 'Quần'), jacket(7), jacket(8)];
+  const cur = [list[0], list[2], list[3]].map(mapWardrobeItemToDisplay);
+
+  test('áo trong chỉ đổi với áo trong, áo khoác chỉ đổi với áo khoác', () => {
+    const next = swapOutfit(cur, list, [], 'Đi học', new Set(), () => 0)!;
+    expect(next.map((i) => Number(i.id))).toEqual([2, 4, 8]);
+  });
+});

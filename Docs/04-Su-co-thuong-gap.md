@@ -6,7 +6,7 @@
 | `Permission denied ... .models` | `sudo chown -R "$USER":"$USER" server/.models` |
 | Model không tải được trong Docker | Mount chỉ đọc: tải model ngoài Docker trước |
 | Mất ống quần, tay áo | Hạ ngưỡng `0.08` trong `keep_main_blobs` |
-| Lỗi 429 | Đợi 1 phút. Telemetry cũng đang tính vào giới hạn (B-02) |
+| Lỗi 429 | Đợi 1 phút |
 | "Không kết nối được máy chủ" | Kiểm tra `curl <URL>/health`; không dùng `localhost` trên điện thoại |
 | Đổi `.env` client không có tác dụng | `npx expo start -c` |
 | Đổi `.env` server không có tác dụng | `docker compose up -d --force-recreate api` |

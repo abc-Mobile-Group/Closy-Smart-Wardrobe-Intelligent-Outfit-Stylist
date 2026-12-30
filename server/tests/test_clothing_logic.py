@@ -225,3 +225,17 @@ def test_dark_navy_jeans_not_misclassified_as_black():
 
     black = match_closest_preset(20, 22, 24)
     assert black["id"] == "black", f"Màu đen bị nhận nhầm thành {black}"
+
+
+def test_parse_keeps_pattern_and_extra_colors():
+    res = main._parse_vision_classification(
+        json.dumps({"is_clothing": True, "category": "Áo", "pattern": "Stripe", "extra_colors": ["Trắng", "Đỏ", "Đen"]}),
+        "Xanh đậm",
+    )
+    assert res["pattern"] == "stripe"
+    assert res["extra_colors"] == ["Trắng", "Đỏ"]
+    bad = main._parse_vision_classification(
+        json.dumps({"is_clothing": True, "pattern": "lạ", "extra_colors": "Trắng"}), "Đen"
+    )
+    assert bad["pattern"] is None and bad["extra_colors"] == []
+    assert '"pattern"' in main._vision_prompt() and '"extra_colors"' in main._vision_prompt()

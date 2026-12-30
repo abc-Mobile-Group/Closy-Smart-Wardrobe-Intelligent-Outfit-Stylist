@@ -12,7 +12,8 @@ Closy là app quản lý tủ đồ và gợi ý phối đồ cho người 18–
 | Phối đồ | `(tabs)/suggest.tsx` |
 | Chi tiết bộ | `outfit-detail.tsx` |
 | Lịch sử | `(tabs)/history.tsx` |
-| Thống kê (Phase 2) | `(tabs)/insights.tsx` |
+| Tổng quan 7/30 ngày | modal `components/WearOverviewModal.tsx`, mở từ Lịch sử |
+| Tìm đồ hợp | `match.tsx`, mở từ Tủ đồ |
 | Sự kiện (Phase 2) | `events.tsx` |
 | Onboarding (chưa có đường vào) | `onboarding.tsx` |
 

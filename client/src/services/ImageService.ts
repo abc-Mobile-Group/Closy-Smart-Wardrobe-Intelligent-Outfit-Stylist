@@ -214,6 +214,8 @@ export class ImageService {
           uri,
           isTransparent: false,
           color: res.color,
+          extraColors: res.extra_colors,
+          pattern: res.pattern,
           category: res.category,
           name: res.name,
           formality: res.formality,

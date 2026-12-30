@@ -13,6 +13,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors, radius, spacing } from '../src/constants/theme';
 import { useWardrobeStore } from '../src/store/wardrobeStore';
 import { MonitoringService } from '../src/services/MonitoringService';
+import { isTop } from '../src/engine/suggest';
 import { outfitHarmony, outfitSignature, swapOutfit } from '../src/engine/swap';
 import { HistoryService } from '../src/services/HistoryService';
 import { EventService } from '../src/services/EventService';
@@ -108,7 +109,7 @@ export default function OutfitDetailScreen() {
       ];
     }
 
-    const top = dbItems.find((i) => i.category === 'Áo');
+    const top = dbItems.find(isTop);
     const bottom = dbItems.find((i) => i.category === 'Quần' || i.category === 'Váy');
     const shoe = dbItems.find((i) => i.category === 'Giày');
     const list: OutfitItemModel[] = [];
@@ -261,11 +262,20 @@ export default function OutfitDetailScreen() {
         <View style={styles.collageContainer}>
           {isOnePiece ? (
             currentItems[0] ? (
-              <Image
-                source={currentItems[0].image}
-                style={styles.collageFull}
-                resizeMode="contain"
-              />
+              <>
+                <Image
+                  source={currentItems[0].image}
+                  style={currentItems.length > 1 ? styles.collageRight : styles.collageFull}
+                  resizeMode="contain"
+                />
+                {currentItems.length > 1 && (
+                  <View style={styles.collageLeft}>
+                    {currentItems.slice(1).map((it) => (
+                      <Image key={it.id} source={it.image} style={styles.collageTopLeft} resizeMode="contain" />
+                    ))}
+                  </View>
+                )}
+              </>
             ) : (
               <View style={styles.emptyBox}>
                 <Ionicons name="sparkles-outline" size={32} color={colors.primary} />
@@ -284,6 +294,13 @@ export default function OutfitDetailScreen() {
                 {currentItems[2] && (
                   <Image
                     source={currentItems[2].image}
+                    style={styles.collageBottomLeft}
+                    resizeMode="contain"
+                  />
+                )}
+                {currentItems[3] && (
+                  <Image
+                    source={currentItems[3].image}
                     style={styles.collageBottomLeft}
                     resizeMode="contain"
                   />

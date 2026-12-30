@@ -50,6 +50,9 @@ const MIGRATIONS: string[] = [
   // v6: bộ đồ đã chọn cho sự kiện và thông báo nhắc
   `ALTER TABLE planned_events ADD COLUMN outfit_items TEXT NOT NULL DEFAULT '';
    ALTER TABLE planned_events ADD COLUMN notification_id TEXT;`,
+  // v7: "Đen" cũ (#1E293B) từ màn sửa món bị coi là màu có sắc; đưa về đen chuẩn (#1A1D23)
+  `UPDATE items SET color_hex = '#1A1D23', color_h = 220, color_s = 15, color_l = 12
+     WHERE upper(color_hex) = '#1E293B';`,
 ];
 
 export async function migrate(db: SQLiteDatabase): Promise<void> {

@@ -1,5 +1,5 @@
 import { describe, test, expect } from '@jest/globals';
-import { EVENT_CONTEXT, generateOutfitSuggestions, targetFormality } from '../src/engine/suggest';
+import { calculateItemContextScore, EVENT_CONTEXT, generateOutfitSuggestions, targetFormality } from '../src/engine/suggest';
 import { WardrobeItem } from '../src/types/item';
 
 const weather: any = {
@@ -67,5 +67,31 @@ describe('generateOutfitSuggestions', () => {
 
   test('tủ trống trả về mảng rỗng', () => {
     expect(generateOutfitSuggestions([], 'Đi học', weather, NOW)).toEqual([]);
+  });
+});
+
+describe('từ khóa "âu"', () => {
+  test('không khớp "nâu" nhưng vẫn khớp "quần âu"', () => {
+    const score = (name: string) => calculateItemContextScore(mk(1, 'Quần', { name }), 'Đi làm');
+    expect(score('Quần nâu')).toBe(score('Quần xám'));
+    expect(score('Quần âu')).toBe(score('Quần xám') + 35);
+    expect(score('Quần Âu, đen')).toBe(score('Quần xám') + 35);
+  });
+});
+
+describe('áo khoác làm lớp ngoài', () => {
+  const wardrobe = [mk(1, 'Áo'), mk(2, 'Quần'), mk(3, 'Giày'), mk(4, 'Áo', { name: 'Áo khoác denim' })];
+  const ids = (w: any, list = wardrobe) =>
+    generateOutfitSuggestions(list, 'Đi học', w, NOW)[0].items.map((i) => i.id);
+
+  test('chỉ thêm khi lạnh hoặc mưa, đứng cuối', () => {
+    expect(ids(weather)).toEqual([1, 2, 3]);
+    expect(ids({ ...weather, temperature: 18 })).toEqual([1, 2, 3, 4]);
+    expect(ids({ ...weather, isRaining: true })).toEqual([1, 2, 3, 4]);
+  });
+
+  test('đầm cũng được khoác ngoài', () => {
+    const list = [mk(5, 'Đầm'), mk(4, 'Áo', { name: 'Áo khoác len' })];
+    expect(ids({ ...weather, temperature: 18 }, list)).toEqual([5, 4]);
   });
 });

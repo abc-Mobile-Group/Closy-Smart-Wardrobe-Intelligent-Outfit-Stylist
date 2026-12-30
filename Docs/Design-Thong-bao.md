@@ -1,6 +1,6 @@
-# Thông báo nhắc sự kiện (chưa code)
+# Thông báo nhắc sự kiện
 
-- `planned_events.remind_at` đã được điền (trước sự kiện 1 ngày), chưa nơi nào đọc.
-- Dùng `expo-notifications` (chưa cài): đặt lịch 08:00 ngày `remind_at`, lưu `notification_id` bằng migration mới, hủy khi xóa sự kiện.
-- Xin quyền khi lưu sự kiện đầu tiên; Android 13+ cần `POST_NOTIFICATIONS` và channel.
-- Bấm thông báo thì mở `/events`. Cần build lại APK.
+- Local notification bằng `expo-notifications`: 08:00 hôm trước sự kiện, lỡ giờ thì 07:00 đúng ngày (`utils/eventReminder.ts`, `services/NotificationService.ts`).
+- Lưu `notification_id` (migration v6), hủy khi đổi bộ hoặc xóa sự kiện.
+- Chuông ở màn Hôm nay: số đỏ = sự kiện hôm nay và ngày mai.
+- Chưa kiểm chứng trên máy thật.

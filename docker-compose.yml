@@ -21,6 +21,7 @@ services:
       - REMBG_HOME=/models
       - OLLAMA_HOST=http://host.docker.internal:11434
       - OLLAMA_MODEL=gemma4:e4b
+      - TRUST_CF_CONNECTING_IP=true
     extra_hosts:
       - "host.docker.internal:host-gateway"
     ports:

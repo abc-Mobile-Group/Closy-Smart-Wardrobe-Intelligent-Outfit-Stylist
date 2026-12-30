@@ -14,6 +14,10 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { colors, radius, spacing } from '../constants/theme';
 import { Category, Formality, WardrobeItem } from '../types/item';
+import { COLOR_PALETTE, colorByHex, PaletteColor } from '../constants/colors';
+import { formalityLabel } from '../constants/formality';
+import ColorPicker from './ColorPicker';
+import FormalityPicker from './FormalityPicker';
 
 const CATEGORIES: { id: Category; label: string; icon: any }[] = [
   { id: 'Áo', label: 'Áo', icon: 'shirt-outline' },
@@ -23,27 +27,7 @@ const CATEGORIES: { id: Category; label: string; icon: any }[] = [
   { id: 'Giày', label: 'Giày', icon: 'footsteps-outline' },
 ];
 
-const FORMALITY_OPTIONS: { value: Formality; label: string; desc: string }[] = [
-  { value: 1, label: '1 · Thoải mái', desc: 'Mặc ở nhà, dạo phố' },
-  { value: 3, label: '3 · Lịch sự vừa', desc: 'Đi học, công sở' },
-  { value: 5, label: '5 · Trang trọng', desc: 'Dự tiệc, sự kiện' },
-];
-
 const CONTEXT_OPTIONS = ['Đi học', 'Đi làm', 'Đi chơi', 'Hẹn hò'] as const;
-
-const COLOR_PALETTE = [
-  { id: 'white', name: 'Trắng', hex: '#FFFFFF', border: '#E2E8F0' },
-  { id: 'cream', name: 'Kem', hex: '#F5F2EB', border: '#E2E8F0' },
-  { id: 'dusty-pink', name: 'Hồng phấn', hex: '#D29B9B' },
-  { id: 'navy', name: 'Xanh đậm', hex: '#243A63' },
-  { id: 'olive', name: 'Ô liu', hex: '#636F4E' },
-  { id: 'black', name: 'Đen', hex: '#1E293B' },
-  { id: 'gray', name: 'Xám', hex: '#808080' },
-  { id: 'brown', name: 'Nâu', hex: '#795548' },
-  { id: 'blue', name: 'Xanh dương', hex: '#2196F3' },
-  { id: 'red', name: 'Đỏ', hex: '#E53935' },
-  { id: 'yellow', name: 'Vàng', hex: '#FDD835' },
-];
 
 interface ItemDetailModalProps {
   visible: boolean;
@@ -59,6 +43,7 @@ interface ItemDetailModalProps {
       color_hex?: string;
       formality?: Formality;
       contexts?: string[];
+      extra_colors?: string[];
     },
   ) => Promise<void>;
 }
@@ -78,7 +63,6 @@ export default function ItemDetailModal({
   const [formality, setFormality] = useState<Formality>(3);
   const [contexts, setContexts] = useState<string[]>([]);
   const [isSaving, setIsSaving] = useState(false);
-  const [showColors, setShowColors] = useState(false);
 
   useEffect(() => {
     if (item) {
@@ -89,11 +73,22 @@ export default function ItemDetailModal({
       setFormality((item.formality as Formality) || 3);
       setContexts(item.contexts ? item.contexts.split(',').filter(Boolean) : []);
       setIsEditing(false);
-      setShowColors(false);
     }
   }, [item]);
 
   if (!item) return null;
+
+  const handleColorSelect = (c: PaletteColor) => {
+    // Thay từ màu trong tên; thử tên dài trước để "Xám đậm" không bị khớp thành "Xám"
+    const words = [colorName, ...COLOR_PALETTE.map((p) => p.name).sort((a, b) => b.length - a.length)];
+    const found = words.find((w) => w && name.toLowerCase().includes(w.toLowerCase()));
+    if (found) {
+      const i = name.toLowerCase().indexOf(found.toLowerCase());
+      setName(name.slice(0, i) + c.name.toLowerCase() + name.slice(i + found.length));
+    }
+    setColorHex(c.hex);
+    setColorName(c.name);
+  };
 
   const toggleContext = (ctx: string) => {
     setContexts((prev) =>
@@ -113,6 +108,8 @@ export default function ItemDetailModal({
         category,
         color_name: colorName,
         color_hex: colorHex,
+        // Đổi màu chính thì màu phụ cũ không còn đúng
+        ...(colorHex.toLowerCase() !== (item.color_hex || '#FFFFFF').toLowerCase() ? { extra_colors: [] } : {}),
         formality,
         contexts,
       });
@@ -217,115 +214,15 @@ export default function ItemDetailModal({
                   })}
                 </View>
 
-                {/* Màu sắc (thu gọn) */}
-                <Pressable
-                  style={styles.colorToggleRow}
-                  onPress={() => setShowColors((prev) => !prev)}
-                  accessibilityRole="button"
-                  accessibilityState={{ expanded: showColors }}
-                >
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
-                    <View
-                      style={[
-                        styles.colorPreviewDot,
-                        { backgroundColor: colorHex || '#FFFFFF' },
-                      ]}
-                    />
-                    <View>
-                      <Text style={{ fontSize: 12, fontWeight: '600', color: colors.textMuted }}>
-                        Màu chính
-                      </Text>
-                      <Text style={{ fontSize: 14, fontWeight: '700', color: colors.text }}>
-                        {colorName || 'Chưa chọn'}
-                      </Text>
-                    </View>
-                  </View>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                    <Text style={{ fontSize: 13, fontWeight: '700', color: colors.primary }}>
-                      {showColors ? 'Thu gọn' : 'Đổi màu'}
-                    </Text>
-                    <Ionicons
-                      name={showColors ? 'chevron-up' : 'chevron-down'}
-                      size={16}
-                      color={colors.primary}
-                    />
-                  </View>
-                </Pressable>
-                {showColors && (
-                  <View style={styles.colorPaletteRow}>
-                    {COLOR_PALETTE.map((c) => {
-                      const active =
-                        colorHex.toLowerCase() === c.hex.toLowerCase() ||
-                        colorName.toLowerCase() === c.name.toLowerCase();
-                      return (
-                        <Pressable
-                          key={c.id}
-                          style={[
-                            styles.colorCircle,
-                            { backgroundColor: c.hex },
-                            c.border ? { borderWidth: 1, borderColor: c.border } : null,
-                            active && styles.colorCircleActive,
-                          ]}
-                          onPress={() => {
-                            const oldColor = colorName;
-                            setColorHex(c.hex);
-                            setColorName(c.name);
-                            setShowColors(false);
-                            if (oldColor && name.toLowerCase().includes(oldColor.toLowerCase())) {
-                              setName((prev) =>
-                                prev.replace(new RegExp(oldColor, 'i'), c.name.toLowerCase()),
-                              );
-                            } else if (/cam/i.test(name)) {
-                              setName((prev) => prev.replace(/cam/i, c.name.toLowerCase()));
-                            } else {
-                              for (const pal of COLOR_PALETTE) {
-                                if (name.toLowerCase().includes(pal.name.toLowerCase())) {
-                                  setName((prev) =>
-                                    prev.replace(new RegExp(pal.name, 'i'), c.name.toLowerCase()),
-                                  );
-                                  break;
-                                }
-                              }
-                            }
-                          }}
-                        >
-                          {active && (
-                            <Ionicons
-                              name="checkmark"
-                              size={16}
-                              color={c.id === 'white' || c.id === 'cream' ? colors.primary : '#FFFFFF'}
-                            />
-                          )}
-                        </Pressable>
-                      );
-                    })}
-                  </View>
-                )}
+                {/* Màu sắc: dùng chung bảng 26 màu */}
+                <ColorPicker
+                  selectedId={(colorByHex(colorHex) ?? COLOR_PALETTE.find((c) => c.name === colorName))?.id ?? ''}
+                  onSelect={handleColorSelect}
+                />
 
                 {/* Độ lịch sự */}
                 <Text style={styles.label}>Độ lịch sự</Text>
-                <View style={styles.formalityCol}>
-                  {FORMALITY_OPTIONS.map((opt) => {
-                    const active = formality === opt.value;
-                    return (
-                      <Pressable
-                        key={opt.value}
-                        style={[styles.formalityOption, active && styles.formalityOptionActive]}
-                        onPress={() => setFormality(opt.value)}
-                      >
-                        <View style={styles.radioOuter}>
-                          {active && <View style={styles.radioInner} />}
-                        </View>
-                        <View style={{ flex: 1 }}>
-                          <Text style={[styles.formalityLabel, active && styles.formalityLabelActive]}>
-                            {opt.label}
-                          </Text>
-                          <Text style={styles.formalityDesc}>{opt.desc}</Text>
-                        </View>
-                      </Pressable>
-                    );
-                  })}
-                </View>
+                <FormalityPicker value={formality} onChange={setFormality} />
 
                 {/* Dịp mặc */}
                 <Text style={styles.label}>Phù hợp dịp nào</Text>
@@ -397,13 +294,7 @@ export default function ItemDetailModal({
                 {/* Độ lịch sự */}
                 <View style={styles.detailRow}>
                   <Text style={styles.detailLabel}>Độ lịch sự:</Text>
-                  <Text style={styles.detailValue}>
-                    {formality === 1
-                      ? '1 · Thoải mái (Casual)'
-                      : formality === 5
-                      ? '5 · Trang trọng (Formal)'
-                      : '3 · Lịch sự vừa (Smart Casual)'}
-                  </Text>
+                  <Text style={styles.detailValue}>{formalityLabel(formality)}</Text>
                 </View>
 
                 {/* Dịp mặc */}
@@ -621,25 +512,6 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
     paddingBottom: spacing.lg,
   },
-  colorToggleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    backgroundColor: colors.bgSubtle,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radius.md,
-    paddingHorizontal: spacing.md,
-    paddingVertical: 10,
-    marginTop: spacing.xs,
-  },
-  colorPreviewDot: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-  },
   label: {
     fontSize: 14,
     fontWeight: '700',
@@ -683,66 +555,6 @@ const styles = StyleSheet.create({
   },
   chipTextActive: {
     color: colors.onPrimary,
-  },
-  colorPaletteRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: spacing.sm,
-  },
-  colorCircle: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  colorCircleActive: {
-    borderWidth: 2.5,
-    borderColor: colors.primary,
-  },
-  formalityCol: {
-    gap: spacing.xs,
-  },
-  formalityOption: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    padding: spacing.sm + 2,
-    backgroundColor: colors.bgSubtle,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  formalityOptionActive: {
-    borderColor: colors.primary,
-    backgroundColor: colors.primaryLight,
-  },
-  radioOuter: {
-    width: 18,
-    height: 18,
-    borderRadius: 9,
-    borderWidth: 2,
-    borderColor: colors.textLight,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  radioInner: {
-    width: 10,
-    height: 10,
-    borderRadius: 5,
-    backgroundColor: colors.primary,
-  },
-  formalityLabel: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: colors.text,
-  },
-  formalityLabelActive: {
-    color: colors.primaryDark,
-  },
-  formalityDesc: {
-    fontSize: 12,
-    color: colors.textMuted,
   },
   editBtnRow: {
     flexDirection: 'row',

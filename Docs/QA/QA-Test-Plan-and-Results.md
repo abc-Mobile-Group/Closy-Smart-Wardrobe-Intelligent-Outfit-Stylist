@@ -24,9 +24,9 @@ Trạng thái: `PENDING`, `PASS`, `FAIL`, `BLOCKED`.
 | QA-09 | Xác nhận mặc 2 lần cùng ngày | Một bản ghi, không đếm lặp | PENDING |
 | QA-10 | Sự kiện | Còn sau khi mở lại, lên đồ được | PENDING |
 | QA-11 | Tách nền 15–20 ảnh thật | Không mất ống quần, tay áo | PENDING |
-| QA-12 | Sửa món sang Đen | Vẫn trung tính (dự kiến FAIL, B-05) | PENDING |
+| QA-12 | Sửa món sang Đen | Vẫn trung tính  | PENDING |
 | QA-13 | Jeans navy + áo hồng/đỏ | Theo quyết định P0-07 | PENDING |
-| QA-14 | Thêm áo sọc nhiều màu | Lưu họa tiết (dự kiến FAIL, B-01) | PENDING |
+| QA-14 | Thêm áo sọc nhiều màu | Lưu họa tiết  | PENDING |
 | QA-15 | Ảnh không phải đồ | Bị từ chối trên app | PENDING |
 | QA-16 | Tủ thiếu danh mục | Nói rõ thiếu gì | PENDING |
 | QA-20 | Chế độ máy bay | Phối, xác nhận được | PENDING |

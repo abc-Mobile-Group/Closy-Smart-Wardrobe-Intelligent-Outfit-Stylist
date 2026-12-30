@@ -5,6 +5,7 @@ from datetime import datetime, timezone
 from scipy import ndimage
 import asyncio
 import base64
+import hmac
 import io
 import json
 import os
@@ -26,13 +27,19 @@ load_dotenv(os.path.join(os.path.dirname(__file__), ".env"))
 load_dotenv()
 
 try:
-    from color_extractor import COLOR_NAMES_FOR_PROMPT, PRESET_BY_ID, build_pattern_and_extras, extract_colors_from_rgba, preset_from_text
+    from color_extractor import COLOR_NAMES_FOR_PROMPT, PRESET_BY_ID, VALID_PATTERNS, build_pattern_and_extras, extract_colors_from_rgba, preset_from_text
 except ImportError:
-    from server.color_extractor import COLOR_NAMES_FOR_PROMPT, PRESET_BY_ID, build_pattern_and_extras, extract_colors_from_rgba, preset_from_text
+    from server.color_extractor import COLOR_NAMES_FOR_PROMPT, PRESET_BY_ID, VALID_PATTERNS, build_pattern_and_extras, extract_colors_from_rgba, preset_from_text
 
 Image.MAX_IMAGE_PIXELS = 40_000_000  # chặn decompression bomb
 MAX_IMAGE_SIZE = 20 * 1024 * 1024  # 20MB
 ALLOWED_ORIGINS = [o.strip() for o in os.environ.get("ALLOWED_ORIGINS", "*").split(",") if o.strip()]
+
+# Chỉ bật khi server chỉ nhận request qua Cloudflare (tunnel); nếu không, header này giả được
+TRUST_CF_CONNECTING_IP = os.environ.get("TRUST_CF_CONNECTING_IP", "false").strip().lower() in {"1", "true", "yes", "on"}
+
+# Khóa đọc /telemetry/summary (header X-Telemetry-Key). Để trống = khóa hẳn endpoint.
+TELEMETRY_SUMMARY_KEY = os.environ.get("TELEMETRY_SUMMARY_KEY", "").strip()
 
 # Gemini Vision API (ưu tiên số 1 nếu có GEMINI_API_KEY — nhẹ, nhanh, không cần GPU)
 GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "").strip()
@@ -191,7 +198,7 @@ def reset_rate_limit() -> None:
 
 def _client_ip(request: Request) -> str:
     cf_ip = request.headers.get("cf-connecting-ip")
-    if cf_ip and cf_ip.strip():
+    if TRUST_CF_CONNECTING_IP and cf_ip and cf_ip.strip():
         return cf_ip.strip()
     xff = request.headers.get("x-forwarded-for")
     if xff and xff.strip():
@@ -199,18 +206,24 @@ def _client_ip(request: Request) -> str:
     return request.client.host if request.client else "?"
 
 
-def rate_limit(request: Request, limit: int = 20, window: int = 60):
-    ip = _client_ip(request)
+def rate_limit(request: Request, scope: str, limit: int, window: int = 60):
+    """Đếm riêng theo loại + IP. Không dùng trực tiếp trong Depends: FastAPI sẽ biến
+    limit/window thành query param và người gọi tự đổi được."""
+    key = f"{scope}:{_client_ip(request)}"
     now = time.time()
-    hits = [t for t in _HITS.get(ip, []) if now - t < window]
+    hits = [t for t in _HITS.get(key, []) if now - t < window]
     if len(hits) >= limit:
         raise HTTPException(429, "Bạn thao tác quá nhanh, thử lại sau ít phút")
     hits.append(now)
-    _HITS[ip] = hits
+    _HITS[key] = hits
     # dọn bớt IP cũ để không phình bộ nhớ
     if len(_HITS) > 5000:
         for k in [k for k, v in _HITS.items() if not v or now - v[-1] > window]:
             _HITS.pop(k, None)
+
+
+def image_rate_limit(request: Request):
+    rate_limit(request, "image", limit=20)
 
 
 @app.get("/health")
@@ -377,6 +390,8 @@ def _vision_prompt() -> str:
         '    "category": "Áo" hoặc "Quần" hoặc "Váy" hoặc "Đầm" hoặc "Giày",\n'
         '    "name": "Tên ngắn gọn món đồ tiếng Việt kèm kiểu dáng & màu (VD: Áo sơ mi trắng, Quần jeans xanh đậm, Chân váy chữ A đen, Đầm hoa hồng phấn...)",\n'
         f'    "color_name": "Màu chủ đạo của RIÊNG MÓN ĐỒ (loại trừ da, tóc, nền). Chọn đúng 1 trong 26 màu chuẩn: {COLOR_NAMES_FOR_PROMPT}",\n'
+        '    "pattern": một trong "solid" (trơn), "stripe" (kẻ sọc), "check" (caro), "floral" (hoa), "print" (in hình), "colorblock" (phối khối màu),\n'
+        '    "extra_colors": [] nếu pattern là "solid", ngược lại tối đa 2 màu phụ lấy đúng tên trong 26 màu chuẩn,\n'
         '    "formality": số nguyên từ 1 đến 5 (1=Ở nhà, 2=Casual/thun-jeans, 3=Smart casual/polo-sơ mi thường, 4=Công sở/âu-blazer, 5=Formal/dạ tiệc-vest),\n'
         '    "contexts": ["Đi học", "Đi làm", "Đi chơi", "Hẹn hò"] (chọn 1 đến 3 dịp phù hợp nhất)\n'
         "  }\n"
@@ -452,8 +467,14 @@ def _parse_vision_classification(response_text: str, color_name: str) -> dict | 
     valid_contexts = ["Đi học", "Đi làm", "Đi chơi", "Hẹn hò"]
     contexts = [c for c in (parsed.get("contexts") or []) if c in valid_contexts] or ["Đi học", "Đi làm"]
 
+    pattern = str(parsed.get("pattern") or "").strip().lower()
+    raw_extras = parsed.get("extra_colors")
+    extra_names = [str(c).strip() for c in raw_extras if str(c).strip()] if isinstance(raw_extras, list) else []
+
     return {
         "is_clothing": True,
+        "pattern": pattern if pattern in VALID_PATTERNS else None,
+        "extra_colors": extra_names[:2],
         "category": cat,
         "name": str(parsed.get("name") or f"{cat} {color_name}").strip(),
         "color_name": str(parsed.get("color_name") or "").strip(),
@@ -556,11 +577,15 @@ def classify_clothing_with_ollama(
     return None
 
 
+def _public_color(p: dict) -> dict:
+    return {"hex": p["hex"], "h": p["h"], "s": p["s"], "l": p["l"], "name": p["name"], "closest_palette_id": p["id"]}
+
+
 # ---------------------------------------------------------------------------
 # Xử lý ảnh
 # ---------------------------------------------------------------------------
 @app.post("/image/process")
-async def process_image(request: Request, _: None = Depends(rate_limit)):
+async def process_image(request: Request, _: None = Depends(image_rate_limit)):
     """Xử lý ảnh trang phục: tách nền (rembg), lấy màu chủ đạo, nhận diện loại đồ.
     Nhận JSON base64 hoặc multipart FormData. Toàn bộ xử lý trong RAM, không ghi đĩa."""
     start_time = time.time()
@@ -692,6 +717,12 @@ async def process_image(request: Request, _: None = Depends(rate_limit)):
                 classification.get("name"),
                 PRESET_BY_ID["white"],
             )
+            pattern, extras = build_pattern_and_extras(
+                classification, [], PRESET_BY_ID.get(resolved["id"]) or PRESET_BY_ID["white"]
+            )
+            fallback_payload.update(
+                {"pattern": pattern, "extra_colors": [_public_color(p) for p in extras]}
+            )
             fallback_payload.update(
                 {
                     "category": classification.get("category"),
@@ -750,17 +781,7 @@ async def process_image(request: Request, _: None = Depends(rate_limit)):
 
     primary_preset = PRESET_BY_ID.get(ai_matched_color["id"]) or PRESET_BY_ID["white"]
     pattern, extra_presets = build_pattern_and_extras(classification, palette, primary_preset)
-    extra_colors = [
-        {
-            "hex": p["hex"],
-            "h": p["h"],
-            "s": p["s"],
-            "l": p["l"],
-            "name": p["name"],
-            "closest_palette_id": p["id"],
-        }
-        for p in extra_presets
-    ]
+    extra_colors = [_public_color(p) for p in extra_presets]
 
     b64_str = base64.b64encode(transparent_bytes).decode("utf-8")
     data_url = f"data:image/png;base64,{b64_str}"
@@ -803,7 +824,7 @@ _EVENT_NAME_RE = re.compile(r"^[a-zA-Z0-9_.-]{1,64}$")
 
 
 def telemetry_rate_limit(request: Request):
-    rate_limit(request, limit=60, window=60)
+    rate_limit(request, "telemetry", limit=60)
 
 
 def _sanitize_telemetry_meta(raw: object) -> dict:
@@ -887,8 +908,14 @@ async def record_telemetry_event(request: Request, _: None = Depends(telemetry_r
     return {"ok": True}
 
 
+def require_summary_key(request: Request):
+    given = request.headers.get("x-telemetry-key", "")
+    if not TELEMETRY_SUMMARY_KEY or not hmac.compare_digest(given.encode(), TELEMETRY_SUMMARY_KEY.encode()):
+        raise HTTPException(401, "Thiếu hoặc sai khóa")
+
+
 @app.get("/telemetry/summary")
-def get_telemetry_summary():
+def get_telemetry_summary(_: None = Depends(require_summary_key)):
     """Tổng hợp số liệu sử dụng và độ tin cậy ẩn danh từ TELEMETRY_LOG_PATH."""
     path = TELEMETRY_LOG_PATH
     if not os.path.exists(path):

@@ -1,8 +1,22 @@
+import pytest
 from fastapi.testclient import TestClient
 
 import main
 
-client = TestClient(main.app)
+client = TestClient(main.app, headers={"X-Telemetry-Key": "test-key"})
+
+
+@pytest.fixture(autouse=True)
+def _summary_key(monkeypatch):
+    monkeypatch.setattr(main, "TELEMETRY_SUMMARY_KEY", "test-key")
+
+
+def test_summary_requires_key(monkeypatch):
+    anon = TestClient(main.app)
+    assert anon.get("/telemetry/summary").status_code == 401
+    assert anon.get("/telemetry/summary", headers={"X-Telemetry-Key": "sai"}).status_code == 401
+    monkeypatch.setattr(main, "TELEMETRY_SUMMARY_KEY", "")
+    assert client.get("/telemetry/summary").status_code == 401
 
 
 def test_telemetry_empty_summary(monkeypatch, tmp_path):

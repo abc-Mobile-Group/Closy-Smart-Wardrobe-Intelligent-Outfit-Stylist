@@ -204,6 +204,13 @@ export default function SuggestScreen() {
                           resizeMode="contain"
                         />
                       )}
+                      {mainOutfit.items[3] && (
+                        <Image
+                          source={mainOutfit.items[3].image}
+                          style={styles.collageBottomLeft}
+                          resizeMode="contain"
+                        />
+                      )}
                     </View>
                     {mainOutfit.items[1] && (
                       <Image
@@ -314,6 +321,13 @@ export default function SuggestScreen() {
                         {alt.items[1] && (
                           <Image
                             source={alt.items[1].image}
+                            style={styles.altThumbSmall}
+                            resizeMode="contain"
+                          />
+                        )}
+                        {alt.items[3] && (
+                          <Image
+                            source={alt.items[3].image}
                             style={styles.altThumbSmall}
                             resizeMode="contain"
                           />

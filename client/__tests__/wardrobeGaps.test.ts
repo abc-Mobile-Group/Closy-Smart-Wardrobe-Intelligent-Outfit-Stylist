@@ -1,4 +1,5 @@
 import { describe, test, expect } from '@jest/globals';
+import { daysAgo } from '../src/utils/eventDate';
 import { describeMissing } from '../src/utils/wardrobeGaps';
 import type { WardrobeItem } from '../src/types/item';
 
@@ -52,5 +53,13 @@ describe('describeMissing (trạng thái Empty/Incomplete)', () => {
   test('chỉ có giày: cần đầm hoặc áo + quần', () => {
     const gap = describeMissing([make({ category: 'Giày', name: 'Giày sneaker' })]);
     expect(gap.message).toContain('ít nhất một chiếc đầm');
+  });
+});
+
+describe('daysAgo', () => {
+  test('đọc created_at của SQLite là UTC', () => {
+    const now = new Date('2026-11-20T01:00:00Z');
+    expect(daysAgo('2026-11-06 00:30:00', now)).toBe(14);
+    expect(daysAgo('2026-11-06 02:00:00', now)).toBe(13);
   });
 });

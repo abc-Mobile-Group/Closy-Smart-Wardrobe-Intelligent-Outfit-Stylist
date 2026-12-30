@@ -1,6 +1,6 @@
 import { WardrobeItem } from '../types/item';
 import { WeatherData } from './WeatherService';
-import { generateOutfitSuggestions, LocalSuggestedOutfit } from '../engine/suggest';
+import { generateOutfitSuggestions, isJacket, LocalSuggestedOutfit } from '../engine/suggest';
 
 export interface DisplayOutfitItem {
   id: string | number;
@@ -54,7 +54,7 @@ const toSuggested = (
 });
 
 const sig = (o: LocalSuggestedOutfit) => o.items.map((i) => String(i.id)).sort().join('+');
-const coreIds = (o: LocalSuggestedOutfit) => o.items.filter((i) => i.category !== 'Giày').map((i) => String(i.id));
+const coreIds = (o: LocalSuggestedOutfit) => o.items.filter((i) => i.category !== 'Giày' && !isJacket(i)).map((i) => String(i.id));
 
 /** Chọn tối đa n bộ: ưu tiên các bộ không trùng áo/quần/đầm với bộ đã chọn, thiếu thì lấp bằng bộ điểm cao kế tiếp. */
 export function pickDiverse(sorted: LocalSuggestedOutfit[], n = 3): LocalSuggestedOutfit[] {

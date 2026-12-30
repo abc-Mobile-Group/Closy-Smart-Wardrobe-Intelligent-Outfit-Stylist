@@ -1,7 +1,7 @@
 import { WardrobeItem } from '../types/item';
 import { isBusy, itemColors } from '../utils/color';
 import { ColorHarmonyEngine } from './ColorHarmonyEngine';
-import { calculateItemContextScore, DisplayItem, mapWardrobeItemToDisplay } from './suggest';
+import { calculateItemContextScore, DisplayItem, isJacket, mapWardrobeItemToDisplay } from './suggest';
 
 export const outfitSignature = (items: DisplayItem[]) =>
   JSON.stringify(items.map((item) => String(item.id)).sort());
@@ -9,6 +9,7 @@ export const outfitSignature = (items: DisplayItem[]) =>
 function slot(item: Pick<DisplayItem, 'category' | 'name'>): string {
   if (item.category === 'Đầm' || (item.category === 'Váy' && /đầm|dress/i.test(item.name))) return 'dress';
   if (item.category === 'Quần' || item.category === 'Váy') return 'bottom';
+  if (isJacket(item)) return 'jacket';
   return item.category;
 }
 
