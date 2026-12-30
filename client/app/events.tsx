@@ -1,5 +1,5 @@
 import React, { useCallback, useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -7,7 +7,8 @@ import { colors, radius, spacing } from '../src/constants/theme';
 import { useWardrobeStore } from '../src/store/wardrobeStore';
 import { WeatherService } from '../src/services/WeatherService';
 import { OutfitService } from '../src/services/OutfitService';
-import { EVENT_CONTEXT, EVENT_TYPES, EventService, PlannedEvent } from '../src/services/EventService';
+import { mapWardrobeItemToDisplay } from '../src/engine/suggest';
+import { EVENT_CONTEXT, EVENT_TYPES, eventOutfit, EventService, PlannedEvent } from '../src/services/EventService';
 import { addDays, daysUntil, formatDateVi, isValidDateKey, toKey } from '../src/utils/eventDate';
 import { MonitoringService } from '../src/services/MonitoringService';
 
@@ -50,9 +51,22 @@ export default function EventsScreen() {
       Alert.alert('Ngày đã qua', 'Hãy chọn ngày từ hôm nay trở đi.');
       return;
     }
-    await EventService.add({ date, type, note });
-    MonitoringService.trackEvent('event_created', { type });
-    setNote('');
+    try {
+      const id = await EventService.add({ date, type, note });
+      MonitoringService.trackEvent('event_created', { type });
+      setNote('');
+      // Chọn sẵn bộ hợp nhất để có hình và có thông báo ngay; đổi được ở nút "Đổi bộ".
+      const best = (await OutfitService.getSuggestions(items, EVENT_CONTEXT, WeatherService.getDefaultWeather()))[0];
+      const at = await EventService.saveOutfit(id, best?.items ?? []);
+      Alert.alert(
+        'Đã lưu sự kiện',
+        at
+          ? `Closy sẽ nhắc lúc ${at.getHours()}:00 ngày ${formatDateVi(toKey(at))}.`
+          : 'Chưa đặt được thông báo (đã qua giờ nhắc hoặc chưa cấp quyền).',
+      );
+    } catch (e: any) {
+      Alert.alert('Chưa lưu được', e?.message || 'Vui lòng thử lại.');
+    }
     reload();
   };
 
@@ -66,7 +80,11 @@ export default function EventsScreen() {
       const weather =
         (await WeatherService.getCurrentWeather().catch(() => null)) ?? WeatherService.getDefaultWeather();
       const list = await OutfitService.getSuggestions(items, EVENT_CONTEXT, weather);
-      const best = list[0];
+      // Đã lưu bộ rồi thì mở đúng bộ đó.
+      const saved = eventOutfit(ev, items).map(mapWardrobeItemToDisplay);
+      const best = saved.length
+        ? { title: 'Bộ đã lưu', subtitle: ev.type, type: '', harmonyBadge: '', items: saved }
+        : list[0];
       if (!best) {
         Alert.alert('Chưa phối được', 'Cần ít nhất một áo + quần/váy, hoặc một chiếc đầm.');
         return;
@@ -75,6 +93,7 @@ export default function EventsScreen() {
         pathname: '/outfit-detail',
         params: {
           context: EVENT_CONTEXT,
+          eventId: String(ev.id),
           title: `${ev.type}: ${best.title}`,
           subtitle: best.subtitle,
           type: best.type,
@@ -170,10 +189,15 @@ export default function EventsScreen() {
                 <Text style={styles.evTitle}>{ev.type}</Text>
                 <Text style={styles.evSub}>{formatDateVi(ev.date)} · {whenLabel(ev.date)}</Text>
                 {!!ev.note && <Text style={styles.evNote}>{ev.note}</Text>}
+                <View style={styles.thumbRow}>
+                  {eventOutfit(ev, items).map((i) => (
+                    <Image key={i.id} source={{ uri: i.image_path }} style={styles.thumb} resizeMode="contain" />
+                  ))}
+                </View>
               </View>
               <Pressable style={styles.suggestBtn} onPress={() => handleSuggest(ev)} disabled={busyId === ev.id}>
                 <Ionicons name="sparkles" size={13} color={colors.onPrimary} />
-                <Text style={styles.suggestText}>{busyId === ev.id ? 'Đang phối...' : 'Lên đồ'}</Text>
+                <Text style={styles.suggestText}>{busyId === ev.id ? 'Đang phối...' : ev.outfit_items ? 'Đổi bộ' : 'Lên đồ'}</Text>
               </Pressable>
               <Pressable hitSlop={10} onPress={() => handleRemove(ev)}>
                 <Ionicons name="trash-outline" size={18} color={colors.danger} />
@@ -197,6 +221,8 @@ const styles = StyleSheet.create({
   formCard: { backgroundColor: colors.surfaceCard, borderRadius: radius.lg, borderWidth: 1.5, borderStyle: 'dashed', borderColor: '#93C5FD', padding: spacing.md, gap: spacing.xs + 2 },
   label: { fontSize: 13, fontWeight: '700', color: colors.text, marginTop: spacing.xs },
   input: { borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, paddingHorizontal: spacing.md, height: 44, fontSize: 14, color: colors.text, backgroundColor: colors.bg },
+  thumbRow: { flexDirection: 'row', gap: spacing.xs, marginTop: 4 },
+  thumb: { width: 44, height: 44, borderRadius: radius.sm, backgroundColor: colors.surfaceSubtle },
   chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs },
   chip: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: radius.full, backgroundColor: colors.surfaceSubtle, borderWidth: 1, borderColor: colors.border },
   chipActive: { backgroundColor: colors.primary, borderColor: colors.primary },

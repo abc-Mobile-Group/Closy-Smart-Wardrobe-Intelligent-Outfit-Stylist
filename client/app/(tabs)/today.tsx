@@ -17,10 +17,11 @@ import { colors, radius, spacing } from '../../src/constants/theme';
 import { useAuthStore } from '../../src/store/authStore';
 import { useWardrobeStore } from '../../src/store/wardrobeStore';
 import { WeatherData, WeatherService } from '../../src/services/WeatherService';
-import { EventService, PlannedEvent } from '../../src/services/EventService';
+import { eventOutfit, EventService, PlannedEvent } from '../../src/services/EventService';
 import { daysUntil } from '../../src/utils/eventDate';
 import { OutfitService, SuggestedOutfit } from '../../src/services/OutfitService';
 import { daysSince } from '../../src/utils/date';
+import NotificationBell from '../../src/components/NotificationBell';
 import OutfitSkeleton from '../../src/components/OutfitSkeleton';
 import PermissionPrompt from '../../src/components/PermissionPrompt';
 import { describeMissing } from '../../src/utils/wardrobeGaps';
@@ -48,7 +49,8 @@ export default function TodayScreen() {
   const [outfits, setOutfits] = useState<SuggestedOutfit[]>([]);
   const [activeOutfitIndex, setActiveOutfitIndex] = useState(0);
   const [isLoadingOutfits, setIsLoadingOutfits] = useState(false);
-  const [nextEvent, setNextEvent] = useState<PlannedEvent | null>(null);
+  const [upcoming, setUpcoming] = useState<PlannedEvent[]>([]);
+  const nextEvent = upcoming[0] ?? null;
   const showSkeleton = useDelayedFlag(isLoadingOutfits, 300);
 
   // Thời tiết: chỉ xin quyền vị trí sau khi người dùng đồng ý ở màn giải thích (P3).
@@ -113,8 +115,8 @@ export default function TodayScreen() {
     useCallback(() => {
       loadItems();
       EventService.listUpcoming()
-        .then((list) => setNextEvent(list[0] ?? null))
-        .catch(() => setNextEvent(null));
+        .then(setUpcoming)
+        .catch(() => setUpcoming([]));
     }, [])
   );
 
@@ -220,6 +222,7 @@ export default function TodayScreen() {
             <Text style={styles.headerTitle}>{greeting}, {displayName}!</Text>
             <Text style={styles.headerSubtitle}>{formattedDate}</Text>
           </View>
+          <NotificationBell events={upcoming} items={items} />
           <Pressable style={styles.avatar} onPress={openProfile}>
             <Text style={styles.avatarText}>{initial}</Text>
           </Pressable>
@@ -574,8 +577,15 @@ export default function TodayScreen() {
                 : 'Có sự kiện quan trọng?'}
             </Text>
             <Text style={styles.eventDesc}>
-              {nextEvent ? nextEvent.note || 'Chạm để lên đồ cho sự kiện' : 'Lưu ngày và nhờ Closy lên đồ trang trọng.'}
+              {nextEvent ? nextEvent.note || 'Chạm để xem hoặc đổi bộ đồ' : 'Lưu ngày và nhờ Closy lên đồ trang trọng.'}
             </Text>
+            {nextEvent && (
+              <View style={{ flexDirection: 'row', gap: spacing.xs, marginTop: 6 }}>
+                {eventOutfit(nextEvent, items).map((i) => (
+                  <Image key={i.id} source={{ uri: i.image_path }} style={{ width: 44, height: 44 }} resizeMode="contain" />
+                ))}
+              </View>
+            )}
           </View>
           <Ionicons name="chevron-forward" size={18} color={colors.textLight} />
         </Pressable>
@@ -964,4 +974,3 @@ const styles = StyleSheet.create({
   reminderDesc: { fontSize: 11, color: colors.textMuted, marginTop: 2, lineHeight: 16 },
   arrowIcon: { transform: [{ rotate: '45deg' }] },
 });
-

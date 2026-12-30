@@ -47,6 +47,9 @@ const MIGRATIONS: string[] = [
    // v5: nhiều màu / họa tiết
    `ALTER TABLE items ADD COLUMN pattern TEXT NOT NULL DEFAULT 'solid';
     ALTER TABLE items ADD COLUMN extra_colors TEXT NOT NULL DEFAULT '';`,
+  // v6: bộ đồ đã chọn cho sự kiện và thông báo nhắc
+  `ALTER TABLE planned_events ADD COLUMN outfit_items TEXT NOT NULL DEFAULT '';
+   ALTER TABLE planned_events ADD COLUMN notification_id TEXT;`,
 ];
 
 export async function migrate(db: SQLiteDatabase): Promise<void> {

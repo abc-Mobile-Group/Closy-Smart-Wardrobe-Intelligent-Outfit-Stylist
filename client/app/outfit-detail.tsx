@@ -15,6 +15,7 @@ import { useWardrobeStore } from '../src/store/wardrobeStore';
 import { MonitoringService } from '../src/services/MonitoringService';
 import { outfitHarmony, outfitSignature, swapOutfit } from '../src/engine/swap';
 import { HistoryService } from '../src/services/HistoryService';
+import { EventService } from '../src/services/EventService';
 
 interface OutfitItemModel {
   id: string;
@@ -36,6 +37,7 @@ export default function OutfitDetailScreen() {
     harmonyBadge?: string;
     itemsJson?: string;
     itemIds?: string;
+    eventId?: string;
   }>();
 
   const { items: dbItems } = useWardrobeStore();
@@ -187,6 +189,18 @@ export default function OutfitDetailScreen() {
       context: currentContext,
       changed,
     });
+  };
+
+  const handleSaveForEvent = async () => {
+    if (confirming || currentItems.length === 0) return;
+    setConfirming(true);
+    try {
+      await EventService.saveOutfit(Number(params.eventId), currentItems);
+      router.back();
+    } catch (e) {
+      console.warn('[outfit-detail] Lưu bộ cho sự kiện thất bại:', e);
+      setConfirming(false);
+    }
   };
 
   // 7. Xác nhận mặc -> lưu lịch sử
@@ -388,6 +402,16 @@ export default function OutfitDetailScreen() {
 
       {/* Confirm Wear Footer */}
       <View style={styles.bottomBar}>
+        {!!params.eventId && (
+          <Pressable
+            style={[styles.confirmBtn, confirming && { opacity: 0.6 }]}
+            onPress={handleSaveForEvent}
+            disabled={confirming}
+          >
+            <Text style={styles.confirmBtnText}>Lưu bộ này cho sự kiện</Text>
+            <Ionicons name="calendar" size={18} color={colors.onPrimary} />
+          </Pressable>
+        )}
         <Text style={styles.confirmDisclaimer}>
           Xác nhận để lưu bộ đồ vào lịch sử hôm nay.
         </Text>

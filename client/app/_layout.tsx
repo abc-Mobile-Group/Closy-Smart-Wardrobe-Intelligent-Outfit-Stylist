@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Platform, StyleSheet, View } from 'react-native';
-import { Stack } from 'expo-router';
+import { router, Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { getDb } from '../src/db/database';
 import { useAuthStore } from '../src/store/authStore';
@@ -8,6 +8,7 @@ import { colors } from '../src/constants/theme';
 import ProfileModal from '../src/components/ProfileModal';
 import { ErrorBoundary } from '../src/components/ErrorBoundary';
 import { MonitoringService } from '../src/services/MonitoringService';
+import { NotificationService } from '../src/services/NotificationService';
 
 export default function RootLayout() {
   const { isProfileOpen, closeProfile } = useAuthStore();
@@ -43,6 +44,11 @@ export default function RootLayout() {
       setReady(true);
     })();
   }, []);
+
+  useEffect(() => {
+    if (!ready) return;
+    return NotificationService.onTap(() => router.push('/events'));
+  }, [ready]);
 
   return (
     <ErrorBoundary>
