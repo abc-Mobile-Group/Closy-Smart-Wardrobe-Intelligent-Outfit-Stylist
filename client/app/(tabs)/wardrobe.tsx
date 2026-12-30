@@ -150,6 +150,16 @@ export default function WardrobeScreen() {
           </Pressable>
         </View>
 
+        <Pressable
+          style={styles.matchCard}
+          onPress={() => router.push('/match')}
+          accessibilityRole="button"
+        >
+          <Ionicons name="camera-outline" size={18} color={colors.primary} />
+          <Text style={styles.matchText}>Chụp món mẫu, tìm đồ hợp</Text>
+          <Ionicons name="chevron-forward" size={16} color={colors.primary} />
+        </Pressable>
+
         {/* 3-Column Grid */}
         <FlatList
           data={formatGridData([...filteredItems, { id: '__add_new__', isAddBtn: true } as any])}
@@ -339,6 +349,17 @@ const styles = StyleSheet.create({
   sectionTitle: { fontSize: 15, fontWeight: '700', color: colors.text },
   addLinkBtn: { flexDirection: 'row', alignItems: 'center', gap: 2 },
   addLinkText: { fontSize: 13, fontWeight: '700', color: colors.primary },
+
+  matchCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    padding: spacing.sm + 2,
+    marginBottom: spacing.sm,
+    borderRadius: radius.md,
+    backgroundColor: colors.primaryLight,
+  },
+  matchText: { flex: 1, fontSize: 13, fontWeight: '700', color: colors.primary },
 
   // Grid
   gridContent: { paddingBottom: spacing.xl },
